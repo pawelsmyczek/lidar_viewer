@@ -29,6 +29,7 @@ add_subdirectory(geometry)
 add_subdirectory(slam)
 add_subdirectory(ui)
 add_subdirectory(viewer)
+add_subdirectory(offline)
 
 if(BUILD_FOR_UNIT_TESTS)
     add_subdirectory(tests)
