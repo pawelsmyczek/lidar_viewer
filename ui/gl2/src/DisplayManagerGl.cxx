@@ -203,7 +203,7 @@ void DisplayManagerGl::workOnRegisteredFunction(const std::pair<ViewType, std::f
                   displayParameters.windowScale );
 
         glRotatef(static_cast<float>(displayParameters.rotx.load()), 1.f, 0.f, 0.f);
-        glRotatef(static_cast<float>(displayParameters.rotx.load()), 0.f, 1.0, 0.f );
+        glRotatef(static_cast<float>(displayParameters.roty.load()), 0.f, 1.0, 0.f );
     }
 
     if(!pair.second())

@@ -20,21 +20,28 @@ void ViewManagerGl::startImpl(int *argc, char **argv)
     glutInitWindowSize(static_cast<int>(configuration.w),
                        static_cast<int>(configuration.h));
     windowId = glutCreateWindow("LidarViewer");
-    glutSetWindow(windowId);
+    glutSetWindow(windowId.load());
 }
 
 void ViewManagerGl::stopImpl()
 {
     stopped = true;
-    auto id = glutGetWindow();
-    if(id != windowId)
+    // The window is destroyed once, whoever stops the viewer first (the main thread, a signal handler,
+    // the destructor). When there is no window the viewer was never started, so GLUT may not even be
+    // initialised, and any call to it would make freeglut terminate the whole process.
+    const int window = windowId.exchange(0);
+    if(window == 0)
+    {
+        return ;
+    }
+    if(glutGetWindow() != window)
     {
         std::cout << "window already closed\n";
         return ;
     }
 
-    std::cout << "trying to destroy window : " << windowId << '\n';
-    glutDestroyWindow(windowId);
+    std::cout << "trying to destroy window : " << window << '\n';
+    glutDestroyWindow(window);
 }
 
 ViewManagerGl::~ViewManagerGl()

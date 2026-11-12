@@ -29,10 +29,12 @@ struct ViewManagerGl
 
 private:
     Config configuration;
-    std::atomic<int> rotx;
-    std::atomic<int> roty;
-    float windowScale;
-    int windowId;
+    std::atomic<int> rotx{0};
+    std::atomic<int> roty{0};
+    float windowScale{1.f};
+    /// id of the GLUT window, 0 while there is none (before start() and after the window is destroyed);
+    /// GLUT numbers its windows from 1
+    std::atomic<int> windowId{0};
 };
 
 } // namespace lidar_viewer::ui

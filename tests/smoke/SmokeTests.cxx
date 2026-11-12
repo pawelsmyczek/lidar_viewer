@@ -15,11 +15,67 @@
 #include "lidar_viewer/ui/drawing/gl2/DrawString.h"
 
 #include <array>
+#include <cstring>
+#include <new>
 
 #include <gtest/gtest.h>
 
 namespace lidar_viewer::tests::smoke
 {
+
+// These tests do not open a window and need no display. They must run before the test below, which
+// initialises GLUT: stopping a viewer which was never started is only dangerous while GLUT is not
+// initialised, because freeglut then terminates the whole process.
+
+namespace
+{
+
+ui::ViewManagerGl::Config someConfig()
+{
+    return {.x = 0u, .y = 0u, .w = 100u, .h = 100u};
+}
+
+} // namespace
+
+TEST(ViewManagerGlLifecycle, StoppingAViewerWhichWasNeverStartedIsHarmless)
+{
+    ui::ViewManagerGl viewer{someConfig()};
+
+    viewer.stop();
+
+    EXPECT_TRUE(viewer.isStopped());
+}
+
+TEST(ViewManagerGlLifecycle, StoppingAViewerWhichWasNeverStartedIsHarmlessWhateverItsMemoryHeld)
+{
+    // the members used to be left uninitialised, so the result depended on what the memory held
+    // before: put a viewer on memory full of zeros, the contents which used to make the stop abort
+    alignas(ui::ViewManagerGl) unsigned char storage[sizeof(ui::ViewManagerGl)];
+    std::memset(storage, 0, sizeof(storage));
+    auto* viewer = new (storage) ui::ViewManagerGl{someConfig()};
+
+    viewer->stop();
+
+    EXPECT_TRUE(viewer->isStopped());
+    viewer->~ViewManagerGl();
+}
+
+TEST(ViewManagerGlLifecycle, StoppingTwiceIsHarmless)
+{
+    ui::ViewManagerGl viewer{someConfig()};
+
+    viewer.stop();
+    viewer.stop();
+
+    EXPECT_TRUE(viewer.isStopped());
+}
+
+TEST(ViewManagerGlLifecycle, DestroyingAViewerWhichWasNeverStartedIsHarmless)
+{
+    EXPECT_NO_FATAL_FAILURE({
+        ui::ViewManagerGl viewer{someConfig()};
+    });
+}
 
 TEST(SmokeTestLidarViewer, SmokeTestLidarViewer3DMode) {
     using namespace lidar_viewer::dev;
