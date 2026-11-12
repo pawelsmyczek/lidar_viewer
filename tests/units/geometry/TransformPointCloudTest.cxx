@@ -20,6 +20,7 @@ namespace lidar_viewer::tests::units
 
 using lidar_viewer::geometry::functions::transformPointCloud;
 using lidar_viewer::linalg::Point3D;
+using lidar_viewer::linalg::Vector3D;
 using lidar_viewer::geometry::types::PointCloud3D;
 using lidar_viewer::geometry::types::Transform3D;
 
@@ -32,6 +33,12 @@ template <typename T>
 Point3D<T> point(T x, T y, T z)
 {
     return Point3D<T>{std::array<T, 3>{x, y, z}};
+}
+
+template <typename T = double>
+Vector3D<T> vec(T x, T y, T z)
+{
+    return Vector3D<T>{std::array<T, 3>{x, y, z}};
 }
 
 template <typename P1, typename P2>
@@ -48,7 +55,7 @@ TEST(TransformPointCloudTest, EmptyCloudGivesEmptyCloud)
 {
     const PointCloud3D<double> cloud;
 
-    const auto result = transformPointCloud(cloud, Transform3D<double>::fromTranslation(point(1.0, 2.0, 3.0)));
+    const auto result = transformPointCloud(cloud, Transform3D<double>::fromTranslation(vec(1.0, 2.0, 3.0)));
 
     EXPECT_TRUE(result.empty());
 }
@@ -70,7 +77,7 @@ TEST(TransformPointCloudTest, TranslationMovesEveryPoint)
 {
     const PointCloud3D<double> cloud{point(0.0, 0.0, 0.0), point(1.0, 2.0, 3.0), point(-1.0, -1.0, -1.0)};
 
-    const auto result = transformPointCloud(cloud, Transform3D<double>::fromTranslation(point(10.0, 20.0, 30.0)));
+    const auto result = transformPointCloud(cloud, Transform3D<double>::fromTranslation(vec(10.0, 20.0, 30.0)));
 
     ASSERT_EQ(result.size(), 3u);
     expectPointNear(result[0], point(10.0, 20.0, 30.0));
@@ -83,7 +90,7 @@ TEST(TransformPointCloudTest, RotationTurnsEveryPoint)
     const PointCloud3D<double> cloud{point(1.0, 0.0, 0.0), point(0.0, 1.0, 0.0), point(0.0, 0.0, 1.0)};
 
     const auto result = transformPointCloud(
-        cloud, Transform3D<double>::fromAxisAngle(point(0.0, 0.0, 1.0), Pi / 2));
+        cloud, Transform3D<double>::fromAxisAngle(vec(0.0, 0.0, 1.0), Pi / 2));
 
     ASSERT_EQ(result.size(), 3u);
     expectPointNear(result[0], point(0.0, 1.0, 0.0));
@@ -99,7 +106,7 @@ TEST(TransformPointCloudTest, KeepsThePointOrder)
         cloud.push_back(point(static_cast<double>(i), 0.0, 0.0));
     }
 
-    const auto result = transformPointCloud(cloud, Transform3D<double>::fromTranslation(point(0.5, 1.0, 2.0)));
+    const auto result = transformPointCloud(cloud, Transform3D<double>::fromTranslation(vec(0.5, 1.0, 2.0)));
 
     ASSERT_EQ(result.size(), cloud.size());
     for (size_t i = 0; i < cloud.size(); ++i)
@@ -113,7 +120,7 @@ TEST(TransformPointCloudTest, DoesNotModifyTheInputCloud)
     const PointCloud3D<double> cloud{point(1.0, 2.0, 3.0), point(4.0, 5.0, 6.0)};
     const auto copy = cloud;
 
-    const auto result = transformPointCloud(cloud, Transform3D<double>::fromTranslation(point(1.0, 1.0, 1.0)));
+    const auto result = transformPointCloud(cloud, Transform3D<double>::fromTranslation(vec(1.0, 1.0, 1.0)));
     (void) result;
 
     ASSERT_EQ(cloud.size(), copy.size());
@@ -127,7 +134,7 @@ TEST(TransformPointCloudTest, TransformingByAComposedPoseEqualsTransformingStepB
 {
     const PointCloud3D<double> cloud{point(1.0, 2.0, 3.0), point(-2.0, 0.5, 4.0), point(0.0, 0.0, 0.0)};
     const auto a = Transform3D<double>::fromRollPitchYaw(0.3, -0.5, 1.1);
-    const auto b = Transform3D<double>::fromTranslation(point(1.0, -2.0, 0.5));
+    const auto b = Transform3D<double>::fromTranslation(vec(1.0, -2.0, 0.5));
 
     const auto composed = transformPointCloud(cloud, a * b);
     const auto stepwise = transformPointCloud(transformPointCloud(cloud, b), a);
@@ -142,8 +149,8 @@ TEST(TransformPointCloudTest, TransformingByAComposedPoseEqualsTransformingStepB
 TEST(TransformPointCloudTest, InverseTransformRestoresTheCloud)
 {
     const PointCloud3D<double> cloud{point(1.0, 2.0, 3.0), point(-2.0, 0.5, 4.0)};
-    const auto pose = Transform3D<double>::fromAxisAngle(point(1.0, 2.0, 3.0), 0.7)
-                      * Transform3D<double>::fromTranslation(point(1.5, -2.0, 0.25));
+    const auto pose = Transform3D<double>::fromAxisAngle(vec(1.0, 2.0, 3.0), 0.7)
+                      * Transform3D<double>::fromTranslation(vec(1.5, -2.0, 0.25));
 
     const auto restored = transformPointCloud(transformPointCloud(cloud, pose), pose.inverse());
 
@@ -157,8 +164,8 @@ TEST(TransformPointCloudTest, InverseTransformRestoresTheCloud)
 TEST(TransformPointCloudTest, FloatCloudWithDoubleTransformKeepsTheCloudType)
 {
     const PointCloud3D<float> cloud{point(1.0f, 0.0f, 0.0f), point(0.0f, 2.0f, 0.0f)};
-    const auto pose = Transform3D<double>::fromAxisAngle(point(0.0, 0.0, 1.0), Pi / 2)
-                      * Transform3D<double>::fromTranslation(point(1.0, 1.0, 1.0));
+    const auto pose = Transform3D<double>::fromAxisAngle(vec(0.0, 0.0, 1.0), Pi / 2)
+                      * Transform3D<double>::fromTranslation(vec(1.0, 1.0, 1.0));
 
     const auto result = transformPointCloud(cloud, pose);
 
@@ -173,7 +180,7 @@ TEST(TransformPointCloudTest, FloatCloudWithFloatTransform)
 {
     const PointCloud3D<float> cloud{point(1.0f, 2.0f, 3.0f)};
 
-    const auto result = transformPointCloud(cloud, Transform3D<float>::fromTranslation(point(1.0f, 1.0f, 1.0f)));
+    const auto result = transformPointCloud(cloud, Transform3D<float>::fromTranslation(vec(1.0f, 1.0f, 1.0f)));
 
     ASSERT_EQ(result.size(), 1u);
     expectPointNear(result[0], point(2.0f, 3.0f, 4.0f), 1e-6);

@@ -120,8 +120,7 @@ types::Box<PointT> subdivisionOfBounbdingBox(const types::Box<PointT>& box, size
         },
         [](const types::Box<PointT>& box)
         {
-            auto hiTmp = box.hi;
-            return types::Box<PointT>{(hiTmp + box.lo) / 2, box.lo};
+            return types::Box<PointT>{PointT{{midOf(box, 0), midOf(box, 1), midOf(box, 2)}}, box.lo};
         }
     }};
     return opsArray[opIndex](box);

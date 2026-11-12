@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -857,6 +858,240 @@ TEST(Static2DMatrixTest, DeterminantExistsOnlyForSquareMatricesUpToThreeByThree)
     SUCCEED();
 }
 
+TEST(Static2DMatrixTest, MultiplyingByAScalarScalesEveryElement)
+{
+    Static2DMatrix<double, 2, 3> a;
+    fill(a, 2, 3, {1, 2, 3,
+                   4, 5, 6});
+
+    expectEqual(a * 2.5, 2, 3, {2.5, 5, 7.5,
+                                10, 12.5, 15});
+}
+
+TEST(Static2DMatrixTest, ScalarOnTheLeftGivesTheSameResult)
+{
+    Static2DMatrix<double, 2, 3> a;
+    fill(a, 2, 3, {1, -2, 3,
+                   4, 5, -6});
+
+    expectEqual(3.0 * a, 2, 3, {3, -6, 9,
+                                12, 15, -18});
+    expectEqual(a * 3.0, 2, 3, {3, -6, 9,
+                                12, 15, -18});
+}
+
+TEST(Static2DMatrixTest, MultiplyingByZeroAndMinusOne)
+{
+    Static2DMatrix<double, 2, 2> a;
+    fill(a, 2, 2, {1, -2,
+                   3, 4});
+
+    expectEqual(a * 0.0, 2, 2, {0, 0,
+                                0, 0});
+    expectEqual(a * -1.0, 2, 2, {-1, 2,
+                                 -3, -4});
+}
+
+TEST(Static2DMatrixTest, MultiplyAssignScalesInPlaceAndReturnsTheMatrix)
+{
+    Static2DMatrix<double, 2, 2> a;
+    fill(a, 2, 2, {1, 2,
+                   3, 4});
+
+    auto& result = (a *= 2.0);
+
+    EXPECT_EQ(&result, &a);
+    expectEqual(a, 2, 2, {2, 4,
+                          6, 8});
+}
+
+TEST(Static2DMatrixTest, MultiplyingByAScalarDoesNotModifyTheOperand)
+{
+    Static2DMatrix<double, 2, 2> a;
+    fill(a, 2, 2, {1, 2,
+                   3, 4});
+
+    const auto scaled = a * 10.0;
+    (void) scaled;
+
+    expectEqual(a, 2, 2, {1, 2,
+                          3, 4});
+}
+
+TEST(Static2DMatrixTest, ScalarOfAnotherArithmeticTypeIsConverted)
+{
+    Static2DMatrix<double, 2, 2> a;
+    fill(a, 2, 2, {1, 2,
+                   3, 4});
+
+    expectEqual(a * 2, 2, 2, {2, 4,
+                              6, 8});   // int scalar for a double matrix
+}
+
+TEST(Static2DMatrixTest, ScaledIdentityIsADiagonalMatrix)
+{
+    expectEqual(Static2DMatrix<double, 3, 3>::identity() * 4.0, 3, 3, {4, 0, 0,
+                                                                        0, 4, 0,
+                                                                        0, 0, 4});
+}
+
+TEST(Static2DMatrixTest, ScalarCommutesWithTheMatrixProduct)
+{
+    Static2DMatrix<double, 3, 3> a;
+    Static2DMatrix<double, 3, 3> b;
+    fill(a, 3, 3, {2, -3, 1,
+                   2,  0, -1,
+                   1,  4, 5});
+    fill(b, 3, 3, {1, 2, 0,
+                   0, 1, 3,
+                   4, 0, 1});
+
+    const auto left = (a * 2.0) * b;
+    const auto right = (a * b) * 2.0;
+
+    for (size_t row = 0; row < 3; ++row)
+    {
+        for (size_t col = 0; col < 3; ++col)
+        {
+            EXPECT_NEAR(left(col, row), right(col, row), 1e-12) << "row " << row << ", col " << col;
+        }
+    }
+}
+
+TEST(Static2DMatrixTest, DeterminantOfScalarMultipleScalesByThePowerOfTheSize)
+{
+    Static2DMatrix<double, 3, 3> a;
+    fill(a, 3, 3, {2, -3, 1,
+                   2,  0, -1,
+                   1,  4, 5});
+
+    EXPECT_NEAR((a * 2.0).determinant(), 8.0 * a.determinant(), 1e-9);
+    EXPECT_NEAR((a * -1.0).determinant(), -a.determinant(), 1e-9);
+}
+
+TEST(Static2DMatrixTest, ScalarMultiplicationDoesNotAffectTheMatrixVectorProduct)
+{
+    Static2DMatrix<double, 2, 2> a;
+    fill(a, 2, 2, {1, 2,
+                   3, 4});
+    const Vector<double, 2> v{{1.0, 1.0}};
+
+    const auto result = (a * 2.0) * v;
+
+    EXPECT_DOUBLE_EQ(result[0], 6.0);
+    EXPECT_DOUBLE_EQ(result[1], 14.0);
+}
+
+TEST(Static2DMatrixTest, ScalarMultiplicationWorksForFloat)
+{
+    Static2DMatrix<float, 2, 2> a;
+    a(0, 0) = 1.0f; a(1, 0) = 2.0f;
+    a(0, 1) = 3.0f; a(1, 1) = 4.0f;
+
+    const auto scaled = 0.5f * a;
+
+    EXPECT_FLOAT_EQ(scaled(0, 0), 0.5f);
+    EXPECT_FLOAT_EQ(scaled(1, 1), 2.0f);
+}
+
+TEST(Static2DMatrixTest, DividingByAScalarDividesEveryElement)
+{
+    Static2DMatrix<double, 2, 3> a;
+    fill(a, 2, 3, {2, 4, 6,
+                   -8, 10, 12});
+
+    expectEqual(a / 2.0, 2, 3, {1, 2, 3,
+                                -4, 5, 6});
+}
+
+TEST(Static2DMatrixTest, DivideAssignDividesInPlaceAndReturnsTheMatrix)
+{
+    Static2DMatrix<double, 2, 2> a;
+    fill(a, 2, 2, {2, 4,
+                   6, 8});
+
+    auto& result = (a /= 2.0);
+
+    EXPECT_EQ(&result, &a);
+    expectEqual(a, 2, 2, {1, 2,
+                          3, 4});
+}
+
+TEST(Static2DMatrixTest, DividingDoesNotModifyTheOperand)
+{
+    Static2DMatrix<double, 2, 2> a;
+    fill(a, 2, 2, {1, 2,
+                   3, 4});
+
+    const auto divided = a / 10.0;
+    (void) divided;
+
+    expectEqual(a, 2, 2, {1, 2,
+                          3, 4});
+}
+
+TEST(Static2DMatrixTest, DivisionIsATrueDivisionOfEachElement)
+{
+    Static2DMatrix<double, 1, 2> a;
+    fill(a, 1, 2, {1, 3});
+
+    const auto divided = a / 3.0;
+
+    EXPECT_DOUBLE_EQ(divided(0, 0), 1.0 / 3.0);
+    EXPECT_DOUBLE_EQ(divided(1, 0), 1.0);   // exactly 1, a multiplication by 1/3 might not give it
+}
+
+TEST(Static2DMatrixTest, DividingUndoesMultiplyingByTheSameScalar)
+{
+    Static2DMatrix<double, 3, 3> a;
+    fill(a, 3, 3, {2, -3, 1,
+                   2,  0, -1,
+                   1,  4, 5});
+
+    const auto roundTrip = (a * 7.0) / 7.0;
+
+    for (size_t row = 0; row < 3; ++row)
+    {
+        for (size_t col = 0; col < 3; ++col)
+        {
+            EXPECT_NEAR(roundTrip(col, row), a(col, row), 1e-14) << "row " << row << ", col " << col;
+        }
+    }
+}
+
+TEST(Static2DMatrixTest, DividingByAScalarOfAnotherTypeConvertsIt)
+{
+    Static2DMatrix<double, 2, 2> a;
+    fill(a, 2, 2, {1, 2,
+                   3, 4});
+
+    expectEqual(a / 2, 2, 2, {0.5, 1,
+                              1.5, 2});   // int scalar for a double matrix
+}
+
+TEST(Static2DMatrixTest, DividingByZeroGivesNonFiniteElementsForFloatingPoint)
+{
+    Static2DMatrix<double, 1, 2> a;
+    fill(a, 1, 2, {1, -1});
+
+    const auto divided = a / 0.0;
+
+    EXPECT_TRUE(std::isinf(divided(0, 0)));
+    EXPECT_TRUE(std::isinf(divided(1, 0)));
+}
+
+TEST(Static2DMatrixTest, DividingAnIntegerMatrixTruncates)
+{
+    Static2DMatrix<int, 1, 3> a;
+    a(0, 0) = 7; a(1, 0) = -7; a(2, 0) = 8;
+
+    const auto divided = a / 2;
+
+    EXPECT_EQ(divided(0, 0), 3);
+    EXPECT_EQ(divided(1, 0), -3);
+    EXPECT_EQ(divided(2, 0), 4);
+}
+
 // ---------------------------------------------------------------- DynamicMatrix
 
 TEST(DynamicMatrixTest, ReportsItsResolution)
@@ -1166,6 +1401,85 @@ TEST(DynamicMatrixTest, IdentityIsItsOwnTranspose)
     expectEqual(DynamicMatrix<double>::identity(3).transpose(), 3, 3, {1, 0, 0,
                                                                         0, 1, 0,
                                                                         0, 0, 1});
+}
+
+TEST(DynamicMatrixTest, MultiplyingByAScalarScalesEveryElementAndKeepsTheDimensions)
+{
+    DynamicMatrix<double> a{2, 3};
+    fill(a, 2, 3, {1, 2, 3,
+                   4, 5, 6});
+
+    const auto scaled = a * 2.0;
+
+    EXPECT_EQ(scaled.resolution(), std::make_pair(size_t{2}, size_t{3}));
+    expectEqual(scaled, 2, 3, {2, 4, 6,
+                               8, 10, 12});
+}
+
+TEST(DynamicMatrixTest, ScalarOnTheLeftAndMultiplyAssign)
+{
+    DynamicMatrix<double> a{2, 2};
+    fill(a, 2, 2, {1, 2,
+                   3, 4});
+
+    expectEqual(3.0 * a, 2, 2, {3, 6,
+                                9, 12});
+
+    auto& result = (a *= -1.0);
+    EXPECT_EQ(&result, &a);
+    expectEqual(a, 2, 2, {-1, -2,
+                          -3, -4});
+}
+
+TEST(DynamicMatrixTest, MultiplyingByAScalarDoesNotModifyTheOperand)
+{
+    DynamicMatrix<double> a{2, 2};
+    fill(a, 2, 2, {1, 2,
+                   3, 4});
+
+    const auto scaled = a * 10.0;
+    (void) scaled;
+
+    expectEqual(a, 2, 2, {1, 2,
+                          3, 4});
+}
+
+TEST(DynamicMatrixTest, ScalarMultiplicationOfAnEmptyMatrixIsEmpty)
+{
+    const auto scaled = DynamicMatrix<double>::identity(0) * 5.0;
+
+    EXPECT_EQ(scaled.resolution(), std::make_pair(size_t{0}, size_t{0}));
+}
+
+TEST(DynamicMatrixTest, DividingByAScalarDividesEveryElementAndKeepsTheDimensions)
+{
+    DynamicMatrix<double> a{2, 3};
+    fill(a, 2, 3, {2, 4, 6,
+                   8, 10, 12});
+
+    const auto divided = a / 2.0;
+
+    EXPECT_EQ(divided.resolution(), std::make_pair(size_t{2}, size_t{3}));
+    expectEqual(divided, 2, 3, {1, 2, 3,
+                                4, 5, 6});
+}
+
+TEST(DynamicMatrixTest, DivideAssignAndTheOperandIsNotModifiedByDivision)
+{
+    DynamicMatrix<double> a{2, 2};
+    fill(a, 2, 2, {2, 4,
+                   6, 8});
+
+    const auto divided = a / 2.0;
+    expectEqual(a, 2, 2, {2, 4,
+                          6, 8});
+    expectEqual(divided, 2, 2, {1, 2,
+                                3, 4});
+
+    auto& result = (a /= 4.0);
+    EXPECT_EQ(&result, &a);
+    expectEqual(a, 2, 2, {0.5, 1,
+                          1.5, 2});
 }
 
 } // namespace lidar_viewer::tests::units

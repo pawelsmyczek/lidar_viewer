@@ -43,7 +43,8 @@ types::PointCloud3D<CoordType> downSample(const types::PointCloud3D<CoordType>& 
     const auto voxelsSizeY = std::ceil(std::abs((*yMax)[1] - (*yMin)[1]) / voxelSize);
     const auto voxelsSizeZ = std::ceil(std::abs((*zMax)[2] - (*zMin)[2]) / voxelSize);
 
-    types::PointCloud3D<CoordType> voxels;
+    // positions are summed up as vectors from the origin, points cannot be added to each other
+    std::vector<linalg::Vector3D<CoordType>> voxels;
     voxels.resize ( voxelsSizeX * voxelsSizeY * voxelsSizeZ );
     std::vector<size_t> voxelsCounts;
     voxelsCounts.resize ( voxelsSizeX * voxelsSizeY * voxelsSizeZ );
@@ -58,7 +59,7 @@ types::PointCloud3D<CoordType> downSample(const types::PointCloud3D<CoordType>& 
         {
             continue;
         }
-        voxels[id] += point;
+        voxels[id] += linalg::toVector<CoordType>(point);
         voxelsCounts[id] += 1u;
     }
 
@@ -79,8 +80,7 @@ types::PointCloud3D<CoordType> downSample(const types::PointCloud3D<CoordType>& 
                 {
                     continue;
                 }
-                auto tmp = voxels[id] / voxelsCounts[id];
-                ret.emplace_back(tmp);
+                ret.emplace_back(linalg::toPoint<CoordType>(voxels[id] / static_cast<CoordType>(voxelsCounts[id])));
             }
         }
 

@@ -25,6 +25,8 @@ add_executable(${NAME}
         geometry/TransformPointCloudTest.cxx
         linalg/MatrixTest.cxx
         linalg/PointTest.cxx
+        linalg/SvdTest.cxx
+        linalg/SymmetricEigenTest.cxx
         linalg/VectorTest.cxx
         ui/ViewerTest.cxx
         ui/DisplayManagerTest.cxx

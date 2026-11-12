@@ -28,6 +28,7 @@ namespace lidar_viewer::tests::units
 {
 
 using lidar_viewer::linalg::Point3D;
+using lidar_viewer::linalg::Vector3D;
 using lidar_viewer::linalg::Static2DMatrix;
 using lidar_viewer::geometry::types::Transform3D;
 
@@ -41,6 +42,12 @@ template <typename T = double>
 Point3D<T> point(T x, T y, T z)
 {
     return Point3D<T>{std::array<T, 3>{x, y, z}};
+}
+
+template <typename T = double>
+Vector3D<T> vec(T x, T y, T z)
+{
+    return Vector3D<T>{std::array<T, 3>{x, y, z}};
 }
 
 /// 3x3 matrix from values given row by row
@@ -98,27 +105,27 @@ constexpr std::array<double, 9> IdentityRotation{1, 0, 0,
                                                  0, 1, 0,
                                                  0, 0, 1};
 
-double norm(const Point3D<double>& p)
+double norm(const Vector3D<double>& p)
 {
     return std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
 }
 
 Transform3D<double> rotationZ(double angle)
 {
-    return Transform3D<double>::fromAxisAngle(point(0.0, 0.0, 1.0), angle);
+    return Transform3D<double>::fromAxisAngle(vec(0.0, 0.0, 1.0), angle);
 }
 
 /// a general rigid transform used by the algebra tests
 Transform3D<double> samplePose()
 {
-    return Transform3D<double>::fromAxisAngle(point(1.0, 2.0, 3.0), 0.7)
-           * Transform3D<double>::fromTranslation(point(1.5, -2.0, 0.25));
+    return Transform3D<double>::fromAxisAngle(vec(1.0, 2.0, 3.0), 0.7)
+           * Transform3D<double>::fromTranslation(vec(1.5, -2.0, 0.25));
 }
 
 Transform3D<double> otherSamplePose()
 {
     return Transform3D<double>::fromRollPitchYaw(0.3, -0.5, 1.1)
-           * Transform3D<double>::fromTranslation(point(-4.0, 0.5, 2.0));
+           * Transform3D<double>::fromTranslation(vec(-4.0, 0.5, 2.0));
 }
 
 } // namespace
@@ -148,7 +155,7 @@ TEST(Transform3DTest, IdentityLeavesPointsUnchanged)
 
 TEST(Transform3DTest, FromTranslationHasIdentityRotation)
 {
-    const auto t = Transform3D<double>::fromTranslation(point(1.0, 2.0, 3.0));
+    const auto t = Transform3D<double>::fromTranslation(vec(1.0, 2.0, 3.0));
 
     expectRotationNear(t, IdentityRotation);
     expectPointNear(t.translation(), point(1.0, 2.0, 3.0));
@@ -156,7 +163,7 @@ TEST(Transform3DTest, FromTranslationHasIdentityRotation)
 
 TEST(Transform3DTest, FromTranslationShiftsPoints)
 {
-    const auto t = Transform3D<double>::fromTranslation(point(1.0, 2.0, 3.0));
+    const auto t = Transform3D<double>::fromTranslation(vec(1.0, 2.0, 3.0));
 
     expectPointNear(t(point(10.0, 20.0, 30.0)), point(11.0, 22.0, 33.0));
 }
@@ -166,7 +173,7 @@ TEST(Transform3DTest, ConstructedFromRotationAndTranslationStoresBoth)
     const auto rotation = matrix3({0, -1, 0,
                                    1,  0, 0,
                                    0,  0, 1});
-    const Transform3D<double> t{rotation, point(4.0, 5.0, 6.0)};
+    const Transform3D<double> t{rotation, vec(4.0, 5.0, 6.0)};
 
     expectRotationNear(t, {0, -1, 0,
                            1,  0, 0,
@@ -176,7 +183,7 @@ TEST(Transform3DTest, ConstructedFromRotationAndTranslationStoresBoth)
 
 TEST(Transform3DTest, AxisAngleAroundZRotatesXTowardsY)
 {
-    const auto t = Transform3D<double>::fromAxisAngle(point(0.0, 0.0, 1.0), Pi / 2);
+    const auto t = Transform3D<double>::fromAxisAngle(vec(0.0, 0.0, 1.0), Pi / 2);
 
     expectPointNear(t(point(1.0, 0.0, 0.0)), point(0.0, 1.0, 0.0));
     expectPointNear(t(point(0.0, 1.0, 0.0)), point(-1.0, 0.0, 0.0));
@@ -185,7 +192,7 @@ TEST(Transform3DTest, AxisAngleAroundZRotatesXTowardsY)
 
 TEST(Transform3DTest, AxisAngleAroundXRotatesYTowardsZ)
 {
-    const auto t = Transform3D<double>::fromAxisAngle(point(1.0, 0.0, 0.0), Pi / 2);
+    const auto t = Transform3D<double>::fromAxisAngle(vec(1.0, 0.0, 0.0), Pi / 2);
 
     expectPointNear(t(point(0.0, 1.0, 0.0)), point(0.0, 0.0, 1.0));
     expectPointNear(t(point(1.0, 0.0, 0.0)), point(1.0, 0.0, 0.0));
@@ -193,7 +200,7 @@ TEST(Transform3DTest, AxisAngleAroundXRotatesYTowardsZ)
 
 TEST(Transform3DTest, AxisAngleAroundYRotatesZTowardsX)
 {
-    const auto t = Transform3D<double>::fromAxisAngle(point(0.0, 1.0, 0.0), Pi / 2);
+    const auto t = Transform3D<double>::fromAxisAngle(vec(0.0, 1.0, 0.0), Pi / 2);
 
     expectPointNear(t(point(0.0, 0.0, 1.0)), point(1.0, 0.0, 0.0));
     expectPointNear(t(point(0.0, 1.0, 0.0)), point(0.0, 1.0, 0.0));
@@ -214,8 +221,8 @@ TEST(Transform3DTest, AxisAngleNegativeAngleRotatesTheOtherWay)
 
 TEST(Transform3DTest, AxisAngleAxisIsNormalised)
 {
-    const auto unit = Transform3D<double>::fromAxisAngle(point(0.0, 0.0, 1.0), 0.8);
-    const auto scaled = Transform3D<double>::fromAxisAngle(point(0.0, 0.0, 5.0), 0.8);
+    const auto unit = Transform3D<double>::fromAxisAngle(vec(0.0, 0.0, 1.0), 0.8);
+    const auto scaled = Transform3D<double>::fromAxisAngle(vec(0.0, 0.0, 5.0), 0.8);
 
     expectTransformNear(scaled, unit);
 }
@@ -223,7 +230,7 @@ TEST(Transform3DTest, AxisAngleAxisIsNormalised)
 TEST(Transform3DTest, AxisAngleAroundDiagonalCyclesTheAxes)
 {
     // a third of a turn around (1, 1, 1) maps x -> y -> z -> x
-    const auto t = Transform3D<double>::fromAxisAngle(point(1.0, 1.0, 1.0), 2 * Pi / 3);
+    const auto t = Transform3D<double>::fromAxisAngle(vec(1.0, 1.0, 1.0), 2 * Pi / 3);
 
     expectPointNear(t(point(1.0, 0.0, 0.0)), point(0.0, 1.0, 0.0));
     expectPointNear(t(point(0.0, 1.0, 0.0)), point(0.0, 0.0, 1.0));
@@ -232,19 +239,19 @@ TEST(Transform3DTest, AxisAngleAroundDiagonalCyclesTheAxes)
 
 TEST(Transform3DTest, AxisAngleZeroAngleIsIdentity)
 {
-    expectTransformNear(Transform3D<double>::fromAxisAngle(point(1.0, 2.0, 3.0), 0.0),
+    expectTransformNear(Transform3D<double>::fromAxisAngle(vec(1.0, 2.0, 3.0), 0.0),
                         Transform3D<double>::identity());
 }
 
 TEST(Transform3DTest, AxisAngleZeroAxisIsIdentity)
 {
-    expectTransformNear(Transform3D<double>::fromAxisAngle(point(0.0, 0.0, 0.0), 1.0),
+    expectTransformNear(Transform3D<double>::fromAxisAngle(vec(0.0, 0.0, 0.0), 1.0),
                         Transform3D<double>::identity());
 }
 
 TEST(Transform3DTest, AxisAngleHasNoTranslationAndIsARotation)
 {
-    const auto t = Transform3D<double>::fromAxisAngle(point(1.0, -2.0, 0.5), 1.234);
+    const auto t = Transform3D<double>::fromAxisAngle(vec(1.0, -2.0, 0.5), 1.234);
 
     expectPointNear(t.translation(), point(0.0, 0.0, 0.0));
     EXPECT_TRUE(t.isRotation());
@@ -263,7 +270,7 @@ TEST(Transform3DTest, RollPitchYawPurePitchRotatesAroundY)
     const auto t = Transform3D<double>::fromRollPitchYaw(0.0, Pi / 2, 0.0);
 
     expectPointNear(t(point(0.0, 0.0, 1.0)), point(1.0, 0.0, 0.0));
-    expectTransformNear(t, Transform3D<double>::fromAxisAngle(point(0.0, 1.0, 0.0), Pi / 2));
+    expectTransformNear(t, Transform3D<double>::fromAxisAngle(vec(0.0, 1.0, 0.0), Pi / 2));
 }
 
 TEST(Transform3DTest, RollPitchYawPureRollRotatesAroundX)
@@ -271,7 +278,7 @@ TEST(Transform3DTest, RollPitchYawPureRollRotatesAroundX)
     const auto t = Transform3D<double>::fromRollPitchYaw(Pi / 2, 0.0, 0.0);
 
     expectPointNear(t(point(0.0, 1.0, 0.0)), point(0.0, 0.0, 1.0));
-    expectTransformNear(t, Transform3D<double>::fromAxisAngle(point(1.0, 0.0, 0.0), Pi / 2));
+    expectTransformNear(t, Transform3D<double>::fromAxisAngle(vec(1.0, 0.0, 0.0), Pi / 2));
 }
 
 TEST(Transform3DTest, RollPitchYawAppliesRollFirstThenPitchThenYaw)
@@ -281,8 +288,8 @@ TEST(Transform3DTest, RollPitchYawAppliesRollFirstThenPitchThenYaw)
     const double yaw = 1.1;
 
     const auto expected = rotationZ(yaw)
-                          * Transform3D<double>::fromAxisAngle(point(0.0, 1.0, 0.0), pitch)
-                          * Transform3D<double>::fromAxisAngle(point(1.0, 0.0, 0.0), roll);
+                          * Transform3D<double>::fromAxisAngle(vec(0.0, 1.0, 0.0), pitch)
+                          * Transform3D<double>::fromAxisAngle(vec(1.0, 0.0, 0.0), roll);
 
     expectTransformNear(Transform3D<double>::fromRollPitchYaw(roll, pitch, yaw), expected);
 }
@@ -299,7 +306,7 @@ TEST(Transform3DTest, RollPitchYawIsARotationWithoutTranslation)
 
 TEST(Transform3DTest, ApplyRotatesThenTranslates)
 {
-    const Transform3D<double> t{rotationZ(Pi / 2).rotation(), point(1.0, 2.0, 3.0)};
+    const Transform3D<double> t{rotationZ(Pi / 2).rotation(), vec(1.0, 2.0, 3.0)};
 
     // (1, 0, 0) -> (0, 1, 0) after the rotation, then + (1, 2, 3)
     expectPointNear(t(point(1.0, 0.0, 0.0)), point(1.0, 3.0, 3.0));
@@ -312,14 +319,14 @@ TEST(Transform3DTest, ApplyToOriginGivesTranslation)
 
 TEST(Transform3DTest, RotateIgnoresTranslation)
 {
-    const Transform3D<double> t{rotationZ(Pi / 2).rotation(), point(10.0, 20.0, 30.0)};
+    const Transform3D<double> t{rotationZ(Pi / 2).rotation(), vec(10.0, 20.0, 30.0)};
 
-    expectPointNear(t.rotate(point(1.0, 0.0, 0.0)), point(0.0, 1.0, 0.0));
+    expectPointNear(t.rotate(vec(1.0, 0.0, 0.0)), point(0.0, 1.0, 0.0));
 }
 
 TEST(Transform3DTest, RotatePreservesLength)
 {
-    const auto v = point(1.0, -2.0, 3.0);
+    const auto v = vec(1.0, -2.0, 3.0);
 
     EXPECT_NEAR(norm(samplePose().rotate(v)), norm(v), Tolerance);
 }
@@ -332,8 +339,7 @@ TEST(Transform3DTest, ApplyPreservesDistancesBetweenPoints)
     const auto pa = pose(a);
     const auto pb = pose(b);
 
-    EXPECT_NEAR(norm(point(pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2])),
-                norm(point(a[0] - b[0], a[1] - b[1], a[2] - b[2])), Tolerance);
+    EXPECT_NEAR(norm(pa - pb), norm(a - b), Tolerance);   // Point - Point is a Vector
 }
 
 TEST(Transform3DTest, ApplyDoesNotModifyTheTransform)
@@ -350,7 +356,7 @@ TEST(Transform3DTest, ApplyDoesNotModifyTheTransform)
 
 TEST(Transform3DTest, CompositionAppliesTheRightOperandFirst)
 {
-    const auto shift = Transform3D<double>::fromTranslation(point(1.0, 0.0, 0.0));
+    const auto shift = Transform3D<double>::fromTranslation(vec(1.0, 0.0, 0.0));
     const auto turn = rotationZ(Pi / 2);
     const auto p = point(1.0, 0.0, 0.0);
 
@@ -407,8 +413,8 @@ TEST(Transform3DTest, CompositionOfRotationsAddsTheAngles)
 
 TEST(Transform3DTest, CompositionOfTranslationsAddsThem)
 {
-    const auto t = Transform3D<double>::fromTranslation(point(1.0, 2.0, 3.0))
-                   * Transform3D<double>::fromTranslation(point(10.0, 20.0, 30.0));
+    const auto t = Transform3D<double>::fromTranslation(vec(1.0, 2.0, 3.0))
+                   * Transform3D<double>::fromTranslation(vec(10.0, 20.0, 30.0));
 
     expectRotationNear(t, IdentityRotation);
     expectPointNear(t.translation(), point(11.0, 22.0, 33.0));
@@ -419,7 +425,7 @@ TEST(Transform3DTest, ComposedTranslationIsLeftOperandAppliedToRightTranslation)
     const auto a = samplePose();
     const auto b = otherSamplePose();
 
-    expectPointNear((a * b).translation(), a(b.translation()));
+    expectPointNear((a * b).translation(), a.rotate(b.translation()) + a.translation());   // a translation is a vector
 }
 
 TEST(Transform3DTest, CompositionDoesNotModifyTheOperands)
@@ -445,7 +451,7 @@ TEST(Transform3DTest, InverseOfIdentityIsIdentity)
 
 TEST(Transform3DTest, InverseOfTranslationIsTheOppositeTranslation)
 {
-    const auto inverse = Transform3D<double>::fromTranslation(point(1.0, -2.0, 3.0)).inverse();
+    const auto inverse = Transform3D<double>::fromTranslation(vec(1.0, -2.0, 3.0)).inverse();
 
     expectRotationNear(inverse, IdentityRotation);
     expectPointNear(inverse.translation(), point(-1.0, 2.0, -3.0));
@@ -511,7 +517,7 @@ TEST(Transform3DTest, IdentityIsARotation)
 
 TEST(Transform3DTest, TranslationDoesNotAffectIsRotation)
 {
-    EXPECT_TRUE(Transform3D<double>::fromTranslation(point(100.0, -50.0, 3.0)).isRotation());
+    EXPECT_TRUE(Transform3D<double>::fromTranslation(vec(100.0, -50.0, 3.0)).isRotation());
     EXPECT_TRUE(samplePose().isRotation());
 }
 
@@ -520,7 +526,7 @@ TEST(Transform3DTest, ScaledMatrixIsNotARotation)
     const Transform3D<double> t{matrix3({2, 0, 0,
                                          0, 2, 0,
                                          0, 0, 2}),
-                                point(0.0, 0.0, 0.0)};
+                                vec(0.0, 0.0, 0.0)};
 
     EXPECT_FALSE(t.isRotation());
 }
@@ -531,7 +537,7 @@ TEST(Transform3DTest, ReflectionIsNotARotation)
     const Transform3D<double> t{matrix3({1, 0,  0,
                                          0, 1,  0,
                                          0, 0, -1}),
-                                point(0.0, 0.0, 0.0)};
+                                vec(0.0, 0.0, 0.0)};
 
     EXPECT_FALSE(t.isRotation());
 }
@@ -541,14 +547,14 @@ TEST(Transform3DTest, ShearIsNotARotation)
     const Transform3D<double> t{matrix3({1, 1, 0,
                                          0, 1, 0,
                                          0, 0, 1}),
-                                point(0.0, 0.0, 0.0)};
+                                vec(0.0, 0.0, 0.0)};
 
     EXPECT_FALSE(t.isRotation());
 }
 
 TEST(Transform3DTest, ZeroMatrixIsNotARotation)
 {
-    const Transform3D<double> t{Static2DMatrix<double, 3, 3>{}, point(0.0, 0.0, 0.0)};
+    const Transform3D<double> t{Static2DMatrix<double, 3, 3>{}, vec(0.0, 0.0, 0.0)};
 
     EXPECT_FALSE(t.isRotation());
 }
@@ -559,7 +565,7 @@ TEST(Transform3DTest, IsRotationToleranceCanBeAdjusted)
     const Transform3D<double> t{matrix3({1.001, 0, 0,
                                          0,     1, 0,
                                          0,     0, 1}),
-                                point(0.0, 0.0, 0.0)};
+                                vec(0.0, 0.0, 0.0)};
 
     EXPECT_FALSE(t.isRotation());
     EXPECT_FALSE(t.isRotation(1e-6));
@@ -582,8 +588,8 @@ TEST(Transform3DTest, LongChainOfSmallRotationsStaysARotation)
 
 TEST(Transform3DTest, WorksWithFloatCoordinates)
 {
-    const auto t = Transform3D<float>::fromAxisAngle(point(0.0f, 0.0f, 1.0f), static_cast<float>(Pi / 2))
-                   * Transform3D<float>::fromTranslation(point(1.0f, 2.0f, 3.0f));
+    const auto t = Transform3D<float>::fromAxisAngle(vec(0.0f, 0.0f, 1.0f), static_cast<float>(Pi / 2))
+                   * Transform3D<float>::fromTranslation(vec(1.0f, 2.0f, 3.0f));
 
     // translation first: (2, 2, 3), then the turn: (-2, 2, 3)
     expectPointNear(t(point(1.0f, 0.0f, 0.0f)), point(-2.0, 2.0, 3.0), 1e-5);

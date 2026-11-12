@@ -20,11 +20,10 @@ template <typename C, typename T>
 types::PointCloud3D<C> transformPointCloud(const types::PointCloud3D<C>& input, const types::Transform3D<T>& transform)
 {
     types::PointCloud3D<C> result;
-    result.reserve(result.size());
+    result.reserve(input.size());
     for (const auto& point : input)
     {
-        auto transformedVector = transform(linalg::toVector<T>(point));
-        result.push_back(linalg::toPoint<C>(transformedVector));
+        result.push_back(linalg::Point3D<C>{transform(linalg::Point3D<T>{point})});
     }
     return result;
 }

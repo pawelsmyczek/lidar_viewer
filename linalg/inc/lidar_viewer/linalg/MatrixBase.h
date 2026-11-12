@@ -104,6 +104,42 @@ struct MatrixBase
         return {self().data() + y * self().cols(), self().cols()};
     }
 
+    /// multiplies every element by `scalar` in place
+    Derived& operator *= (const T& scalar)
+    {
+        std::transform(begin(), end(), begin(), [&scalar](const T& value) { return value * scalar; });
+        return self();
+    }
+
+    /// every element multiplied by `scalar`, returns a new matrix (a hidden friend: the derived classes' operator* would hide a member)
+    friend Derived operator * (const Derived& matrix, const T& scalar)
+    {
+        Derived result{matrix};
+        result *= scalar;
+        return result;
+    }
+
+    /// `scalar * matrix`, same as `matrix * scalar`
+    friend Derived operator * (const T& scalar, const Derived& matrix)
+    {
+        return matrix * scalar;
+    }
+
+    /// divides every element by `scalar` in place; `scalar` must not be zero (infinite or NaN for floating point, undefined for integers)
+    Derived& operator /= (const T& scalar)
+    {
+        std::transform(begin(), end(), begin(), [&scalar](const T& value) { return value / scalar; });
+        return self();
+    }
+
+    /// every element divided by `scalar`, returns a new matrix; see operator/=() for the zero scalar
+    friend Derived operator / (const Derived& matrix, const T& scalar)
+    {
+        Derived result{matrix};
+        result /= scalar;
+        return result;
+    }
+
     /// Element-wise sum, the operands are not modified.
     /// @param rhs matrix of the same dimensions
     /// @return new matrix with `(*this)(x, y) + rhs(x, y)` at every position

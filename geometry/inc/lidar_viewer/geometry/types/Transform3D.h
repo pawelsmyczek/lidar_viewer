@@ -2,6 +2,7 @@
 #define LIDAR_VIEWER_TRANSFORM3D_H
 
 #include "lidar_viewer/linalg/Static2DMatrix.h"
+#include "lidar_viewer/linalg/Point.h"
 #include "lidar_viewer/linalg/Vector.h"
 
 #include <algorithm>
@@ -72,7 +73,7 @@ public:
     /// The result has rotation `Ra * Rb` and translation `Ra * tb + ta`. Not commutative.
     Transform3D operator*(const Transform3D& rhs) const
     {
-        const auto Rp_plus_t = (*this)(rhs.translation_);
+        const auto Rp_plus_t = rotate(rhs.translation_) + translation_;   // a translation is a vector: rotate it, then add
         return Transform3D{rotation_ * rhs.rotation_, Rp_plus_t};
     }
 
@@ -86,10 +87,9 @@ public:
     /// Applies the transform to a position: `R * p + t`.
     /// @param p the position
     /// @return the transformed position, `p` is not modified
-    linalg::Vector3D<T> operator()(const linalg::Vector3D<T>& p) const
+    linalg::Point3D<T> operator()(const linalg::Point3D<T>& p) const
     {
-        auto rotated = rotate(p);
-        return rotated + translation_;
+        return linalg::toPoint<T>(rotate(linalg::toVector<T>(p))) + translation_;
     }
 
     /// The transform that undoes this one: rotation `Rᵀ` and translation `-Rᵀ * t`. Valid as long as
@@ -98,7 +98,7 @@ public:
     {
         const Transform3D rt{rotation_.transpose(), linalg::Vector3D<T>{}};   // rotation only
         const auto t = rt.rotate(translation_);                       // Rᵀ·t
-        return Transform3D{rt.rotation_, linalg::Vector3D<T>{-1*t}};
+        return Transform3D{rt.rotation_, -t};
     }
 
     /// identity transform, same as the default constructed one

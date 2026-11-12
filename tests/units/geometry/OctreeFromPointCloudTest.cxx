@@ -318,4 +318,32 @@ TEST(OctreeNearestTest, ClusteredCloudWithAFarOutlier)
     EXPECT_NEAR(nearCluster->distance, bruteForceNearestDistance(cloud, point3(0.5f, 0.0f, 0.0f)), 1e-4);
     EXPECT_LT(nearCluster->index, 500u);
 }
+TEST(OctreeEmptyCloudTest, ConstructingFromAnEmptyCloudIsSafe)
+{
+    const geometry::types::PointCloud3D<float> empty;
+
+    EXPECT_NO_THROW((BaseOctree{empty}));
+    EXPECT_NO_THROW((BaseOctree{empty, 32u}));
+    EXPECT_NO_THROW((BaseOctree{empty, 32u, false}));
+}
+
+TEST(OctreeEmptyCloudTest, SearchingAnEmptyCloudFindsNothing)
+{
+    const geometry::types::PointCloud3D<float> empty;
+    const BaseOctree octree{empty, 32u};
+
+    EXPECT_FALSE(octree.nearest(point3(0.0f, 0.0f, 0.0f)).has_value());
+    EXPECT_FALSE(octree.nearest(point3(5.0f, -3.0f, 2.0f), 100.0f).has_value());
+}
+
+TEST(OctreeEmptyCloudTest, FillingWithAnEmptyCloudChangesNothing)
+{
+    const geometry::types::PointCloud3D<float> empty;
+    BaseOctree octree{empty, 32u, false};
+
+    EXPECT_NO_THROW(octree.fillWithPointCloud());
+    EXPECT_EQ(&octree.getPointCloud(), &empty);
+    EXPECT_NE(octree.getRootNode(), nullptr);
+}
+
 }

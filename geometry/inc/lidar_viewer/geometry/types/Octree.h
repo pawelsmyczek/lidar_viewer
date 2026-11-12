@@ -194,7 +194,7 @@ struct Octree
     NodeType* createNodesRecursivelyAt(NodeType* node,
                                   KeyComparatorF keyComp,
                                   const KeyType& key,
-                                  size_t depth_)
+                                  const size_t depth_)
     {
         auto retNode = node;
         if(depth_ <= 1)

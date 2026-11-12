@@ -26,6 +26,7 @@ using ErrorOr = std::optional<T>; // temporary
 /// Octree indexing a point cloud. Nodes are bounding boxes, node containers hold the indices
 /// (see Indices) of the points that fall into them.
 /// The octree keeps a reference to the point cloud, which must outlive it.
+/// The cloud may be empty: the octree is then an empty root of zero size at the origin.
 template <typename PointType>
 struct OctreeFromPointCloud
         : public Octree<Indices, Box<PointType>>
@@ -33,7 +34,7 @@ struct OctreeFromPointCloud
     using Base = Octree<Indices, Box<PointType>>;
     /// creates an empty octree (root only) covering the bounding box of the point cloud
     explicit OctreeFromPointCloud(const PointCloud<PointType>& pointCloud_)
-    : Base(functions::calculateBoundingBoxFromPointCloud(pointCloud_))
+    : Base(boundingBoxOf(pointCloud_))
     , pointCloud{pointCloud_}
     { }
 
@@ -41,7 +42,7 @@ struct OctreeFromPointCloud
     /// @param depth maximal depth, see Octree::createNodesRecursivelyAt
     /// @param prefill when true all points of the cloud are inserted right away
     OctreeFromPointCloud(const PointCloud<PointType>& pointCloud_, const size_t depth, bool prefill = true)
-    : Base(functions::calculateBoundingBoxFromPointCloud(pointCloud_), depth)
+    : Base(boundingBoxOf(pointCloud_), depth)
     , pointCloud{pointCloud_}
     {
         if(!prefill)
@@ -116,6 +117,16 @@ struct OctreeFromPointCloud
     }
 
 private:
+    /// the bounding box of the cloud; a box of zero size at the origin for an empty cloud
+    static Box<PointType> boundingBoxOf(const PointCloud<PointType>& cloud)
+    {
+        if (cloud.empty())
+        {
+            return Box<PointType>{PointType{}, PointType{}};
+        }
+        return functions::calculateBoundingBoxFromPointCloud(cloud);
+    }
+
     /// Searches the node and its subtree, `bestSquared` and `bestIndex` hold the best point so far.
     void nearestIn(const typename Base::NodeType& node, const PointType& query,
                    typename PointType::value_type& bestSquared, std::optional<size_t>& bestIndex) const
@@ -125,8 +136,7 @@ private:
         for (const auto index : node.getContainer())
         {
             const auto difference = pointCloud[index] - query;
-            const auto distanceSquared = std::inner_product(difference.data(), difference.data() + PointType::Dim,
-                                                            difference.data(), CoordType{0});
+            const CoordType distanceSquared = linalg::squaredNorm(difference);
             // a point exactly at the limit counts as long as nothing was found yet
             if (distanceSquared < bestSquared || (!bestIndex && distanceSquared <= bestSquared))
             {
