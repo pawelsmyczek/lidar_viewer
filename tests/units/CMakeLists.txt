@@ -37,6 +37,11 @@ add_executable(${NAME}
         linalg/PointTest.cxx
         linalg/SvdTest.cxx
         linalg/SymmetricEigenTest.cxx
+        slam/LidarOdometryTest.cxx
+        slam/LidarMapperTest.cxx
+        slam/PoseGraphTest.cxx
+        slam/LoopClosureTest.cxx
+        slam/LidarOdometryPlaneTest.cxx
         linalg/VectorTest.cxx
         ui/ViewerTest.cxx
         ui/DisplayManagerTest.cxx
@@ -49,7 +54,8 @@ target_link_libraries(${NAME}
         lidar_viewer_device
         lidar_viewer_ui
         lidar_viewer_geometry
-        lidar_viewer_linalg)
+        lidar_viewer_linalg
+        lidar_viewer_slam)
 
 enable_testing()
 

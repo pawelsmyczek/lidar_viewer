@@ -26,6 +26,7 @@ endif()
 add_subdirectory(dev)
 add_subdirectory(linalg)
 add_subdirectory(geometry)
+add_subdirectory(slam)
 add_subdirectory(ui)
 add_subdirectory(viewer)
 
