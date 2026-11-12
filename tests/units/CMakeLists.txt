@@ -19,11 +19,17 @@ add_executable(${NAME}
         dev/FrameWriterTimestampTest.cxx
         geometry/BoxTest.cxx
         geometry/DownSampleTest.cxx
+        geometry/DepthImageToMetricPointCloudTest.cxx
+        geometry/DepthImageNormalsTest.cxx
+        geometry/EstimateRigidTransformTest.cxx
         geometry/GetDepthImageToPointCloudProcessorTest.cxx
+        geometry/IcpTest.cxx
+        geometry/IcpPointToPlaneTest.cxx
         geometry/OctreeTest.cxx
         geometry/OctreeFromPointCloudTest.cxx
         geometry/OctreeIteratorTest.cxx
         geometry/UtilitiesTest.cxx
+        geometry/VoxelMapTest.cxx
         geometry/ScreenRangesTest.cxx
         geometry/Transform3DTest.cxx
         geometry/TransformPointCloudTest.cxx
