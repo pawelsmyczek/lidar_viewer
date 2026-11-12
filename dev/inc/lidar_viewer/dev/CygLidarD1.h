@@ -3,6 +3,7 @@
 
 #include "lidar_viewer/dev/IoStream.h"
 #include "lidar_viewer/dev/CygLidarFrame.h"
+#include "lidar_viewer/dev/Timestamp.h"
 
 #include <atomic>
 #include <array>
@@ -63,8 +64,8 @@ public:
         {
             Auto3D  = 0u << 14u,
             Fixed3D = 1u << 14u,
-            AutoDual,
-            FixedDual
+            AutoDual  = 2u << 14u,
+            FixedDual = 3u << 14u
         };
 
         PulseDuration(PulseMode pulseMode, uint16_t duration_);
@@ -109,6 +110,16 @@ public:
     using Frame3DAccessorFunction = std::function<void(const Frame3D& )>;
     /// accessor function for 2d frame
     using Frame2DAccessorFunction = std::function<void(const Frame2D& )>;
+
+    /// accessor functions which also get the timestamp of the data they receive
+    using TimedPointCloud3DAccessorFunction = std::function<void( const PointCloud3D&, Timestamp )>;
+    using TimedPointCloud2DAccessorFunction = std::function<void( const PointCloud2D&, Timestamp )>;
+    using TimedFrame3DAccessorFunction = std::function<void( const Frame3D&, Timestamp )>;
+    using TimedFrame2DAccessorFunction = std::function<void( const Frame2D&, Timestamp )>;
+
+    /// Decides the timestamp of a frame from the time it was received. The default keeps the time of reception; a replay
+    /// uses a source returning the recorded times.
+    using TimestampSource = std::function<Timestamp( Timestamp received )>;
 
     /// modifier function for 3d point cloud
     using PointCloud3DModifierFunction = std::function<void( PointCloud3D& )>;
@@ -168,6 +179,23 @@ public:
     /// @param accessor2d function to access the 2d structure
     void use2dPointCloud(PointCloud2DAccessorFunction&& accessor2d) const;
 
+    /// Like use3dPointCloud(), but the accessor also gets the timestamp of the frame the cloud comes from; both are read under
+    /// one lock. A cloud not read yet has the default (epoch) timestamp.
+    /// @param accessor3d function to access the 3d structure and its timestamp
+    void use3dPointCloudWithTimestamp(TimedPointCloud3DAccessorFunction&& accessor3d) const;
+
+    /// the same for the 2D point cloud
+    void use2dPointCloudWithTimestamp(TimedPointCloud2DAccessorFunction&& accessor2d) const;
+
+    /// Like use3dFrame(), but the accessor also gets the timestamp of the frame.
+    void use3dFrameWithTimestamp(TimedFrame3DAccessorFunction&& accessor3d) const;
+
+    /// the same for the 2D frame
+    void use2dFrameWithTimestamp(TimedFrame2DAccessorFunction&& accessor2d) const;
+
+    /// Replaces the way frames are timestamped, see TimestampSource; an empty function restores the time of reception.
+    void setTimestampSource(TimestampSource source);
+
     void readAndParse3dFrame();
     void readAndParse2dFrame();
 
@@ -184,7 +212,8 @@ public:
 private:
 
     template < typename Frame, typename ParsingFunction, typename TargetPointCloud>
-    void readAndParseFrame( Frame& returnedFrame, ParsingFunction&& parsingFunction, TargetPointCloud& targetPointCloud)
+    void readAndParseFrame( Frame& returnedFrame, ParsingFunction&& parsingFunction, TargetPointCloud& targetPointCloud,
+                            Timestamp& targetTimestamp)
     {
         try
         {
@@ -195,6 +224,7 @@ private:
             }
             const auto returnedPayload = returnedFrame.payload();
             parsingFunction(targetPointCloud, returnedPayload);
+            targetTimestamp = timestampSource ? timestampSource(returnedFrame.timestamp()) : returnedFrame.timestamp();
         }
         catch (std::exception const & e)
         {
@@ -209,6 +239,9 @@ private:
     Frame < FRAME_SIZE_2D > frame2D;
     PointCloud3D pointcloud3d;
     PointCloud2D pointcloud2d;
+    Timestamp timestamp3d{};
+    Timestamp timestamp2d{};
+    TimestampSource timestampSource{};
     std::atomic<bool> failureInRead;
     mutable std::mutex rwMutex;
     mutable std::mutex pcMutex;

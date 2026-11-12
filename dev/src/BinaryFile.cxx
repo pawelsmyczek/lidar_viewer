@@ -5,12 +5,28 @@
 namespace lidar_viewer::dev
 {
 
-BinaryFile::BinaryFile(const std::string &fileName)
-: fStream{fileName, std::fstream::binary | std::fstream::in | std::fstream::out}
+BinaryFile::BinaryFile(const std::string &fileName, OpenMode mode)
+    : readOnly{mode == OpenMode::ReadOnly}
 {
+    constexpr auto readWrite = std::fstream::binary | std::fstream::in | std::fstream::out;
+    if(readOnly)
+    {
+        fStream.open(fileName, std::fstream::binary | std::fstream::in);   // never opened for writing
+    }
+    else
+    {
+        // in | out | trunc creates a missing file and empties an existing one; without trunc a missing file is an error
+        fStream.open(fileName, mode == OpenMode::Truncate ? readWrite | std::fstream::trunc : readWrite);
+        if(!fStream.is_open() && mode == OpenMode::CreateIfMissing)
+        {
+            fStream.clear();
+            fStream.open(fileName, readWrite | std::fstream::trunc);
+        }
+    }
     if(!fStream.is_open())
     {
-        throw std::runtime_error{ "Unable to open file : " + fileName };
+        throw std::runtime_error{ "Unable to open file : " + fileName
+                                  + (mode == OpenMode::Existing || mode == OpenMode::ReadOnly ? "" : " (does the directory exist?)") };
     }
 }
 
@@ -30,7 +46,7 @@ unsigned int BinaryFile::read(void *ptr, unsigned int size, const std::chrono::m
 
 void BinaryFile::write(const void *ptr, unsigned int size, bool discardOutput) const
 {
-    if(discardOutput)
+    if(discardOutput || readOnly)
     {
         return ;
     }

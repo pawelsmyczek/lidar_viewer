@@ -11,7 +11,19 @@ class BinaryFile
         : public IoStreamBase
 {
 public:
-    explicit BinaryFile(const std::string& fileName);
+    /// What happens when the file is opened.
+    enum class OpenMode
+    {
+        Existing,        ///< the file must exist, its content is kept (the failure to open it throws)
+        CreateIfMissing, ///< a missing file is created (empty); an existing one is opened with its content kept
+        Truncate,        ///< a missing file is created, an existing one is emptied: for writing a new recording
+        ReadOnly         ///< the file must exist and is never changed: write() does nothing (for replaying a recording)
+    };
+
+    /// @param fileName path of the file; the directory must exist
+    /// @param mode see OpenMode
+    /// @throws std::runtime_error when the file cannot be opened (or created)
+    explicit BinaryFile(const std::string& fileName, OpenMode mode = OpenMode::Existing);
     ~BinaryFile() noexcept override = default;
 
     /// @brief tries to  an i/o stream
@@ -38,6 +50,7 @@ public:
 
 private:
     mutable std::fstream fStream;
+    bool readOnly{false};
 };
 
 } // dev::lidar_viewer

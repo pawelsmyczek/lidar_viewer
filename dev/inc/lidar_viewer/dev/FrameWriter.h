@@ -2,12 +2,28 @@
 #define LIDAR_VIEWER_FRAMEWRITER_H
 
 #include "CygLidarD1.h"
+#include "Timestamp.h"
+#include "TimestampFile.h"
 
 #include <atomic>
+#include <optional>
+#include <ostream>
 #include <thread>
 
 namespace lidar_viewer::dev
 {
+
+namespace detail
+{
+
+/// a frame provider which also tells when a frame was received, like CygLidarD1
+template <class FrameProvider>
+concept TimestampedFrameProvider = requires(const FrameProvider& provider)
+{
+    provider.use3dFrameWithTimestamp([](const auto&, Timestamp) {});
+};
+
+} // namespace detail
 
 template <class FrameProvider>
 class FrameWriter
@@ -18,6 +34,15 @@ public:
     /// @param lidar reference to lidar
     /// @param ioStream reference to ioStream
     explicit FrameWriter(const FrameProvider& lidar, IoStream& ioStream);
+
+    /// @brief ctor which also records the time of every frame: each frame is written once, with one record in the timestamp
+    /// file, whose header is written at once
+    /// @param lidar reference to lidar, it must provide use3dFrameWithTimestamp()
+    /// @param ioStream reference to ioStream the frames are written to
+    /// @param timestamps stream of the timestamp file, see TimestampWriter; must outlive the writer
+    FrameWriter(const FrameProvider& lidar, IoStream& ioStream, std::ostream& timestamps)
+        requires detail::TimestampedFrameProvider<FrameProvider>;
+
     ~FrameWriter() noexcept;
 
     /// start writer thread
@@ -32,11 +57,15 @@ public:
     FrameWriter& operator = (FrameWriter&&) = delete;
 
 private:
+    /// writes the latest frame, and its timestamp when the timestamps are recorded
+    void writeLatestFrame();
 
     const FrameProvider&   lidar;
     IoStream&           ioStream;
     std::atomic<bool>   stopThread;
     std::future<void>   rxFuture;
+    std::optional<TimestampWriter> timestampWriter{};
+    Timestamp           lastWritten{};   ///< timestamp of the last frame written, only the writer thread uses it
 };
 
 template <class FrameProvider>
@@ -46,6 +75,42 @@ FrameWriter<FrameProvider>::FrameWriter(const FrameProvider& _lidar, IoStream& _
         , stopThread{false}
         , rxFuture{}
 { }
+
+template <class FrameProvider>
+FrameWriter<FrameProvider>::FrameWriter(const FrameProvider& _lidar, IoStream& _ioStream, std::ostream& timestamps)
+    requires detail::TimestampedFrameProvider<FrameProvider>
+        : lidar{_lidar}
+        , ioStream{_ioStream}
+        , stopThread{false}
+        , rxFuture{}
+        , timestampWriter{std::in_place, timestamps}
+{ }
+
+template <class FrameProvider>
+void FrameWriter<FrameProvider>::writeLatestFrame()
+{
+    if constexpr (detail::TimestampedFrameProvider<FrameProvider>)
+    {
+        if (timestampWriter)
+        {
+            lidar.use3dFrameWithTimestamp([this](const auto& frame, Timestamp timestamp)
+                                          {
+                                              if (timestamp == lastWritten || timestamp == Timestamp{})
+                                              {
+                                                  return;   // nothing new: no frame was received since the last one
+                                              }
+                                              ioStream.write(frame.raw(), frame.rawSize());
+                                              timestampWriter->write(timestamp);
+                                              lastWritten = timestamp;
+                                          });
+            return;
+        }
+    }
+    lidar.use3dFrame([this](const auto& frame)
+                     {
+                         ioStream.write(frame.raw(), frame.rawSize());
+                     });
+}
 
 template <class FrameProvider>
 FrameWriter<FrameProvider>::~FrameWriter() noexcept
@@ -64,10 +129,7 @@ void FrameWriter<FrameProvider>::start()
           {
               for( ; !stopThread.load() ; )
               {
-                  lidar.use3dFrame([this](const auto& frame)
-                                   {
-                                       ioStream.write(frame.raw(), frame.rawSize());
-                                   });
+                  writeLatestFrame();
                   std::this_thread::sleep_for(5ms);
               }
           } catch (const std::exception& e)

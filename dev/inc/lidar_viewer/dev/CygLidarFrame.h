@@ -3,6 +3,7 @@
 
 #include "IoStream.h"
 #include "StatusOr.h"
+#include "Timestamp.h"
 
 #include <algorithm>
 #include <array>
@@ -60,6 +61,14 @@ public:
     [[nodiscard]] inline auto size() const noexcept
     { return s; }
 
+    /// @returns the time at which the frame started to arrive (the epoch for a frame never read)
+    [[nodiscard]] constexpr Timestamp timestamp() const noexcept
+    { return timestamp_; }
+
+    /// sets the time of reception, see timestamp()
+    constexpr void setTimestamp(const Timestamp timestamp) noexcept
+    { timestamp_ = timestamp; }
+
     /// @parameter inchecksum input checksum
     /// @returns false on validation failure, true otherwise
     [[nodiscard]] bool validateChecksum(const uint8_t inchecksum) const
@@ -97,6 +106,7 @@ private:
         std::array<uint8_t, sizeof(Repr)> raw;
     } data;
     Status status_;
+    Timestamp timestamp_{};
 };
 
 /// @brief read frame from a serial port
@@ -117,6 +127,7 @@ StatusOr<RespFrame> read(IoStream& ioStream)
         {
             return Status::BAD;
         }
+        respFrame.setTimestamp(Clock::now());   // the header has arrived: the frame is on its way
 
         auto readBytesInc = respFrame.header().size();
         rawResponse += readBytesInc;
@@ -164,6 +175,7 @@ Status read(IoStream& ioStream, RespFrame& respFrame)
         {
             return Status::BAD;
         }
+        respFrame.setTimestamp(Clock::now());   // the header has arrived: the frame is on its way
 
         auto readBytesInc = respFrame.header().size();
         rawResponse += readBytesInc;
@@ -217,6 +229,7 @@ void read(IoStream& ioStream, RespFrame* respFrame)
     {
         return ;
     }
+    respFrame->setTimestamp(Clock::now());   // the header has arrived: the frame is on its way
 
     auto readBytesInc = respFrame->header().size();
     rawResponse += readBytesInc;

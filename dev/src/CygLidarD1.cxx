@@ -37,7 +37,7 @@ CygLidarD1::PulseDuration::PulseDuration(
 }
 
 CygLidarD1::PulseDuration::PulseDuration()
-: duration{static_cast<uint16_t>(PulseMode::AutoDual)}
+: PulseDuration{PulseMode::Fixed3D, 1u}   // what the sensor got by default since the beginning (0x4001): the calibration is made with it
 { }
 
 uint16_t CygLidarD1::PulseDuration::get() const
@@ -111,14 +111,15 @@ void CygLidarD1::readAndParse3dFrame()
             const auto secondEl = *(++returnedFrameIt);
             const auto thirdEl = *(++returnedFrameIt);
 
-            *frame3dIt = firstEl;
-            *frame3dIt |= ((secondEl & 0xfu) << 8u);
+            // two 12-bit values in three bytes, as in the datasheet (0x5D 0xC7 0xD0 -> 0x5DC, 0x7D0):
+            // the first value is the first byte and the high nibble of the second,
+            // the second value is the low nibble of the second byte and the third byte
+            *frame3dIt = static_cast<uint16_t>((firstEl << 4u) | (secondEl >> 4u));
             frame3dIt++;
-            *frame3dIt = ((secondEl & 0xf0u) >> 4u);
-            *frame3dIt |= (thirdEl << 4u);
+            *frame3dIt = static_cast<uint16_t>(((secondEl & 0xfu) << 8u) | thirdEl);
         }
     };
-    readAndParseFrame(frame3D, parsingFunction, pointcloud3d);
+    readAndParseFrame(frame3D, parsingFunction, pointcloud3d, timestamp3d);
 }
 
 void CygLidarD1::readAndParse2dFrame()
@@ -138,7 +139,7 @@ void CygLidarD1::readAndParse2dFrame()
             *frame2dIt |= ((secondEl & 0xfu) << 8u);
         }
     };
-    readAndParseFrame( frame2D , parsingFunction, pointcloud2d);
+    readAndParseFrame( frame2D , parsingFunction, pointcloud2d, timestamp2d);
 }
 
 void CygLidarD1::use2dPointCloud(CygLidarD1::PointCloud2DAccessorFunction&& accessor2d) const
@@ -184,6 +185,52 @@ void CygLidarD1::use2dFrame(CygLidarD1::Frame2DAccessorFunction &&accessor2d) co
         return ;
     }
     accessor2d(frame2D);
+}
+
+void CygLidarD1::use3dPointCloudWithTimestamp(CygLidarD1::TimedPointCloud3DAccessorFunction&& accessor3d) const
+{
+    std::lock_guard lGuard{rwMutex};
+    if (!accessor3d)
+    {
+        return;
+    }
+    accessor3d(pointcloud3d, timestamp3d);
+}
+
+void CygLidarD1::use2dPointCloudWithTimestamp(CygLidarD1::TimedPointCloud2DAccessorFunction&& accessor2d) const
+{
+    std::lock_guard lGuard{rwMutex};
+    if (!accessor2d)
+    {
+        return;
+    }
+    accessor2d(pointcloud2d, timestamp2d);
+}
+
+void CygLidarD1::use3dFrameWithTimestamp(CygLidarD1::TimedFrame3DAccessorFunction&& accessor3d) const
+{
+    std::lock_guard lGuard{rwMutex};
+    if (!accessor3d)
+    {
+        return;
+    }
+    accessor3d(frame3D, timestamp3d);
+}
+
+void CygLidarD1::use2dFrameWithTimestamp(CygLidarD1::TimedFrame2DAccessorFunction&& accessor2d) const
+{
+    std::lock_guard lGuard{rwMutex};
+    if (!accessor2d)
+    {
+        return;
+    }
+    accessor2d(frame2D, timestamp2d);
+}
+
+void CygLidarD1::setTimestampSource(CygLidarD1::TimestampSource source)
+{
+    std::lock_guard lGuard{rwMutex};
+    timestampSource = std::move(source);
 }
 
 bool CygLidarD1::failedToRead() const

@@ -264,4 +264,21 @@ TEST(CygLidarD1Test, CygLidarD1PrintDeviceInfo)
     ASSERT_EQ(output, "Device info: 16.0.3.5.0.2.2.\n");
 }
 
+TEST(PulseDurationTest, TheModesAreTheTopTwoBitsOfTheValueSentToTheSensor)
+{
+    using PulseDuration = dev::CygLidarD1::PulseDuration;
+    using PulseMode = PulseDuration::PulseMode;
+
+    EXPECT_EQ(PulseDuration(PulseMode::Auto3D, 0x123u).get(), 0x0123u);
+    EXPECT_EQ(PulseDuration(PulseMode::Fixed3D, 0x123u).get(), 0x4123u);
+    EXPECT_EQ(PulseDuration(PulseMode::AutoDual, 0x123u).get(), 0x8123u);
+    EXPECT_EQ(PulseDuration(PulseMode::FixedDual, 0x123u).get(), 0xC123u);
+}
+
+TEST(PulseDurationTest, TheDefaultIsWhatTheSensorHasAlwaysGot)
+{
+    // 3D with a fixed pulse of 1: the value the recordings and the calibration of the depth were made with
+    EXPECT_EQ(dev::CygLidarD1::PulseDuration{}.get(), 0x4001u);
+}
+
 } // namespace lidar_viewer::tests::units

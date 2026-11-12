@@ -2,6 +2,9 @@
 #include "lidar_viewer/dev/CygLidarD1.h"
 #include "lidar_viewer/dev/FrameWriter.h"
 #include "lidar_viewer/dev/PointCloudReader.h"
+#include "lidar_viewer/dev/TimestampFile.h"
+#include "lidar_viewer/geometry/types/CygLidarD1DepthFrame.h"
+#include "lidar_viewer/geometry/types/ProportionalScreenRanges.h"
 #include "lidar_viewer/ui/window/gl2/ViewManagerGl.h"
 #include "lidar_viewer/ui/window/gl2/GetScreenParameters.h"
 #include "lidar_viewer/ui/display/gl2/DisplayManagerGl.h"
@@ -14,8 +17,10 @@
 #include "lidar_viewer/ui/display/DisplayFlatDepthImage.h"
 #include "lidar_viewer/ui/display/DisplayStatistics.h"
 
+#include <fstream>
 #include <iostream>
 #include <functional>
+#include <optional>
 
 #include <unistd.h>
 #include <csignal>
@@ -69,7 +74,7 @@ int main(int argc, char** argv)
 
     int opt;
     CygLidarD1::Config lidarCfg{};
-    Mode mode{};
+    Mode mode{Mode::Mode3D};   // the default, also for replaying a file (without -m)
     int speedForSerial {};
     std::string deviceName {};
     std::string inputFileName {};
@@ -198,7 +203,9 @@ int main(int argc, char** argv)
         else if(!inputFileName.empty())
         {
             std::cout << "Opening file: " << inputFileName << "\n";
-            input.createAndOpen<BinaryFile>(inputFileName);
+            // a recording is only read: closing the viewer sends the stop request of the lidar to the input, which
+            // would otherwise be written into the file
+            input.createAndOpen<BinaryFile>(inputFileName, BinaryFile::OpenMode::ReadOnly);
         }
         else
         {
@@ -215,18 +222,46 @@ int main(int argc, char** argv)
             lidar.run(mode);
         }
 
+        // A replayed file says nothing about when its frames were measured: give them the recorded
+        // times (the sidecar of the recording, "<file>.ts") or, without it, a fixed spacing.
+        std::ifstream replayTimestampFile;
+        std::optional<ReplayTimestamps> replayTimestamps;
+        if(deviceName.empty())
+        {
+            const auto timestampFileName = inputFileName + ".ts";
+            replayTimestampFile.open(timestampFileName, std::ios::binary);
+            replayTimestamps.emplace(replayTimestampFile.is_open() ? &replayTimestampFile : nullptr);
+            if(replayTimestamps->hasRecordedTimestamps())
+            {
+                std::cout << "Using recorded timestamps from: " << timestampFileName << "\n";
+            }
+            else
+            {
+                std::cout << "No usable timestamp file (" << timestampFileName
+                          << "), frames are spaced by an assumed 100 ms\n";
+            }
+            lidar.setTimestampSource(std::ref(*replayTimestamps));
+        }
         std::cout << "Starting to read point clouds\n";
         PointCloudReader pointCloudReader{lidar};
         pointCloudReader.start(mode);
 
+        // frames go to the output file, their timestamps to "<output file>.ts"
+        std::ofstream timestampOutput;
+        std::optional<FrameWriter<CygLidarD1>> frameWriter;
         if(!outputFileName.empty())
         {
-            output.createAndOpen<BinaryFile>(outputFileName);
-        }
-        FrameWriter frameWriter{lidar, output};
-        if(!outputFileName.empty())
-        {
-            frameWriter.start();
+            // a new recording: created when missing, emptied when it exists (the writer starts at the beginning,
+            // so the end of an older, longer recording would remain otherwise)
+            output.createAndOpen<BinaryFile>(outputFileName, BinaryFile::OpenMode::Truncate);
+            const auto timestampFileName = outputFileName + ".ts";
+            timestampOutput.open(timestampFileName, std::ios::binary | std::ios::trunc);
+            if(!timestampOutput.is_open())
+            {
+                throw std::runtime_error{"Unable to open file : " + timestampFileName};
+            }
+            frameWriter.emplace(lidar, output, timestampOutput);
+            frameWriter->start();
         }
 
         handleSignal = [&]
@@ -237,21 +272,27 @@ int main(int argc, char** argv)
             lidar.stop();
             pointCloudReader.stop();
             input.close();
-            frameWriter.stop();
+            if(frameWriter)
+            {
+                frameWriter->stop();
+            }
         };
 
-        lidar_viewer::geometry::types::ScreenRangeGl glScreenRange{};
+        // depth proportional to the distance, so that the shape of a scene is kept in all the views;
+        // the depth range must be the one the views use, they all take it from CygLidarD1DepthFrame
+        lidar_viewer::geometry::types::ProportionalScreenRanges screenRange{
+                lidar_viewer::geometry::types::CygLidarD1DepthFrame.depthRange};
 
         DisplayManagerGl displayManagerGl{viewer, std::chrono::milliseconds{16}};
         displayManagerGl.registerDisplayFunction(DisplayManagerBase::ViewType::Flat, displayFlatDepthImage, &lidar
-                        , std::cref(glScreenRange)
+                        , std::cref(screenRange)
                         , drawing::drawPointByteColored<float>);
         displayManagerGl.registerDisplayFunction(DisplayManagerBase::ViewType::PointCloud, displayPointCloud3D, &lidar
-                        , std::cref(glScreenRange)
+                        , std::cref(screenRange)
                         , drawing::drawPoint<float>);
         displayManagerGl.registerDisplayFunction(DisplayManagerBase::ViewType::Octree,
                          display::displayOctreeFromPointCloud,
-                         &lidar, std::cref(glScreenRange), drawing::drawCube<float>, drawing::drawPoint<float>);
+                         &lidar, std::cref(screenRange), drawing::drawCube<float>, drawing::drawPoint<float>);
         displayManagerGl.registerDisplayFunction(DisplayManagerBase::ViewType::Statistics, display::displayStatistics,
                          drawing::drawStdStringFloatPos, getScreenParameters);
 

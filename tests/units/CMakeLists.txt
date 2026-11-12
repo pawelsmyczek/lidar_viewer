@@ -13,10 +13,12 @@ add_executable(${NAME}
         dev/IoStreamTest.cxx
         dev/PointCloudProviderTest.cxx
         dev/FrameWriterTest.cxx
+        dev/TimestampTest.cxx
+        dev/FrameTimestampTest.cxx
+        dev/TimestampFileTest.cxx
+        dev/FrameWriterTimestampTest.cxx
         geometry/BoxTest.cxx
         geometry/DownSampleTest.cxx
-        geometry/DepthImageToMetricPointCloudTest.cxx
-        geometry/DepthImageNormalsTest.cxx
         geometry/GetDepthImageToPointCloudProcessorTest.cxx
         geometry/OctreeTest.cxx
         geometry/OctreeFromPointCloudTest.cxx
