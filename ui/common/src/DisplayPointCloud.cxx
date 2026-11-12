@@ -2,7 +2,7 @@
 
 #include "lidar_viewer/dev/CygLidarD1.h"
 #include "lidar_viewer/linalg/Point.h"
-#include "lidar_viewer/geometry/types/DepthFrameAttributes.h"
+#include "lidar_viewer/geometry/types/CygLidarD1DepthFrame.h"
 #include "lidar_viewer/geometry/types/ScreenRanges.h"
 #include "lidar_viewer/geometry/types/PointCloud.h"
 #include "lidar_viewer/geometry/functions/Utilities.h"
@@ -29,10 +29,8 @@ bool displayPointCloud3D(const dev::CygLidarD1* lidar, const geometry::types::Sc
         return false;
     }
 
-    constexpr geometry::types::UintRange depthRange        = {51u, 3000u};
-
-    constexpr geometry::types::DepthFrameAttributes depthFrameAttributes{dev::CygLidarD1::get3dFrameWindow(),
-                                                                         depthRange, 60.f, 32.5f};
+    constexpr const auto& depthFrameAttributes = geometry::types::CygLidarD1DepthFrame;
+    static_assert(depthFrameAttributes.frameResolution == dev::CygLidarD1::get3dFrameWindow());
 
     auto conversionFunction = getDepthImageToPointCloudProcessor<DepthImage3D>(depthFrameAttributes, screenRanges);
     PointCloud3D<float> pointCloudV;

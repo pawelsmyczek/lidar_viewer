@@ -15,6 +15,8 @@ add_executable(${NAME}
         dev/FrameWriterTest.cxx
         geometry/BoxTest.cxx
         geometry/DownSampleTest.cxx
+        geometry/DepthImageToMetricPointCloudTest.cxx
+        geometry/DepthImageNormalsTest.cxx
         geometry/GetDepthImageToPointCloudProcessorTest.cxx
         geometry/OctreeTest.cxx
         geometry/OctreeFromPointCloudTest.cxx

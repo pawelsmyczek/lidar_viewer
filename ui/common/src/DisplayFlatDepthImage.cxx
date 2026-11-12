@@ -2,7 +2,7 @@
 
 #include "lidar_viewer/linalg/Point.h"
 #include "lidar_viewer/dev/CygLidarD1.h"
-#include "lidar_viewer/geometry/types/DepthFrameAttributes.h"
+#include "lidar_viewer/geometry/types/CygLidarD1DepthFrame.h"
 #include "lidar_viewer/geometry/types/ScreenRanges.h"
 #include "lidar_viewer/geometry/functions/Utilities.h"
 
@@ -26,10 +26,9 @@ bool displayFlatDepthImage(const dev::CygLidarD1* lidar, const geometry::types::
         return false;
     }
 
-    constexpr geometry::types::UintRange depthRange        = {51u, 3000u};
-
-    constexpr geometry::types::DepthFrameAttributes depthFrameAttributes{dev::CygLidarD1::get3dFrameWindow(),
-                                                                         depthRange, 60.f, 32.5f};
+    constexpr const auto& depthFrameAttributes = geometry::types::CygLidarD1DepthFrame;
+    static_assert(depthFrameAttributes.frameResolution == dev::CygLidarD1::get3dFrameWindow());
+    constexpr geometry::types::UintRange depthRange = depthFrameAttributes.depthRange;
 
     const auto glFullScreenRangeX = screenRanges.fullRangeX();
     const auto bUpperNormGlFullScreenRangeX = glFullScreenRangeX.second - glFullScreenRangeX.first;
@@ -61,9 +60,11 @@ bool displayFlatDepthImage(const dev::CygLidarD1* lidar, const geometry::types::
         for ( auto x = 0u; x < depthFrameAttributes.frameResolution.first; ++x )
         {
             const auto elementOfFrame = pointCloud[y*depthFrameAttributes.frameResolution.first + x];
-            // omit every point not fitting in range, even error frames
+            // omit every point not fitting in range, even error frames, and the columns which are not reliable
             if((elementOfFrame > depthRange.second)
-               | (elementOfFrame < depthRange.first))
+               | (elementOfFrame < depthRange.first)
+               | (x < depthFrameAttributes.validColumns.first)
+               | (x > depthFrameAttributes.validColumns.second))
                 continue ;
 
             MapGlUByte3 rgbValues{
@@ -77,8 +78,9 @@ bool displayFlatDepthImage(const dev::CygLidarD1* lidar, const geometry::types::
                            xUpperNormScalar, static_cast<float>(x)),
                   mapValue(glRangeY.first, glFullScreenRangeY.first,
                            yUpperNormScalar, static_cast<float>(y)),
-                  mapValue(glRangeZ.first, glFullScreenRangeZ.first,
-                           zUpperNormScalar,static_cast<float>(elementOfFrame))
+                  depthFrameAttributes.depthScale
+                  * mapValue(glRangeZ.first, glFullScreenRangeZ.first,
+                             zUpperNormScalar,static_cast<float>(elementOfFrame))
                                                   }};
             drawPoint(point, rgbValues);
         }
