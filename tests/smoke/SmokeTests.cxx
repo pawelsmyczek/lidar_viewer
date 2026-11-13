@@ -1,7 +1,7 @@
 #include "lidar_viewer/dev/BinaryFile.h"
 #include "lidar_viewer/dev/CygLidarD1.h"
 #include "lidar_viewer/dev/FrameWriter.h"
-#include "lidar_viewer/dev/PointCloudReader.h"
+#include "lidar_viewer/dev/DepthImageReader.h"
 #include "lidar_viewer/dev/SerialPort.h"
 #include "lidar_viewer/ui/display/DisplayPointCloud.h"
 #include "lidar_viewer/ui/display/DisplayFlatDepthImage.h"
@@ -129,8 +129,8 @@ TEST(SmokeTestLidarViewer, SmokeTestLidarViewer3DMode) {
         CygLidarD1 lidar{input};
 
         std::cout << "Starting to read point clouds\n";
-        PointCloudReader pointCloudReader{lidar};
-        pointCloudReader.start(Mode::Mode3D);
+        DepthImageReader depthImageReader{lidar};
+        depthImageReader.start(Mode::Mode3D);
         auto commandsTestingThread = std::async(std::launch::async, executeBasicViewManipulationKeyPresses);
         std::cout << "Opening viewer\n";
         ViewManagerGl window{viewerGlCfg};

@@ -271,7 +271,7 @@ struct ReadCounts
 /// Reads the recording from its start and calls `visit(index, timestamp, depth)` for every distinct frame (after the
 /// stride and up to the maximum number of frames). The same frames get the same indices every time it is called.
 ReadCounts readFrames(const Options& options,
-                      const std::function<void(size_t, dev::Timestamp, const dev::CygLidarD1::PointCloud3D&)>& visit)
+                      const std::function<void(size_t, dev::Timestamp, const dev::CygLidarD1::DepthImage3D&)>& visit)
 {
     dev::IoStream input;
     input.createAndOpen<RecordingStream>(options.recording);
@@ -281,7 +281,7 @@ ReadCounts readFrames(const Options& options,
     lidar.setTimestampSource(std::ref(replay));
 
     ReadCounts counts;
-    dev::CygLidarD1::PointCloud3D previousDepth{};
+    dev::CygLidarD1::DepthImage3D previousDepth{};
     dev::Timestamp lastStamp{};
     size_t distinctSeen = 0;
     for (;;)
@@ -298,9 +298,9 @@ ReadCounts readFrames(const Options& options,
         {
             break;   // the end of the recording
         }
-        dev::CygLidarD1::PointCloud3D depth{};
+        dev::CygLidarD1::DepthImage3D depth{};
         dev::Timestamp stamp{};
-        lidar.use3dPointCloudWithTimestamp([&](const auto& cloud, dev::Timestamp t) { depth = cloud; stamp = t; });
+        lidar.use3dDepthImageWithTimestamp([&](const auto& cloud, dev::Timestamp t) { depth = cloud; stamp = t; });
         if (stamp == lastStamp)
         {
             ++counts.notReceived;
@@ -402,7 +402,7 @@ int main(int argc, char** argv)
         std::vector<geometry::types::Transform3D<double>> acceptedPoses;
         std::vector<slam::Keyframe> keyframes;
 
-        const auto counts = readFrames(*options, [&](const size_t index, const dev::Timestamp stamp, const dev::CygLidarD1::PointCloud3D& depth)
+        const auto counts = readFrames(*options, [&](const size_t index, const dev::Timestamp stamp, const dev::CygLidarD1::DepthImage3D& depth)
         {
             if (index == 0)
             {
@@ -482,7 +482,7 @@ int main(int argc, char** argv)
             correctedEnd = corrected.back();
 
             correctedMap.emplace(m.map);
-            readFrames(*options, [&](const size_t index, const dev::Timestamp, const dev::CygLidarD1::PointCloud3D& depth)
+            readFrames(*options, [&](const size_t index, const dev::Timestamp, const dev::CygLidarD1::DepthImage3D& depth)
             {
                 const auto found = correctedByFrame.find(index);
                 if (found != correctedByFrame.end())

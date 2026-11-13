@@ -236,7 +236,7 @@ TEST(ReplayTimestampsTest, ReplayedFramesOfTheDeviceCarryTheRecordedTimes)
     for (int i = 0; i < 3; ++i)
     {
         lidar.readAndParse3dFrame();
-        lidar.use3dPointCloudWithTimestamp([&](const auto&, Timestamp t) { seen.push_back(toNanoseconds(t)); });
+        lidar.use3dDepthImageWithTimestamp([&](const auto&, Timestamp t) { seen.push_back(toNanoseconds(t)); });
     }
 
     EXPECT_EQ(seen, (std::vector<std::int64_t>{10'000'000, 70'000'000, 120'000'000}));

@@ -1,7 +1,7 @@
 #include "lidar_viewer/dev/SerialPort.h"
 #include "lidar_viewer/dev/CygLidarD1.h"
 #include "lidar_viewer/dev/FrameWriter.h"
-#include "lidar_viewer/dev/PointCloudReader.h"
+#include "lidar_viewer/dev/DepthImageReader.h"
 #include "lidar_viewer/dev/TimestampFile.h"
 #include "lidar_viewer/geometry/types/CygLidarD1DepthFrame.h"
 #include "lidar_viewer/geometry/types/ProportionalScreenRanges.h"
@@ -243,8 +243,8 @@ int main(int argc, char** argv)
             lidar.setTimestampSource(std::ref(*replayTimestamps));
         }
         std::cout << "Starting to read point clouds\n";
-        PointCloudReader pointCloudReader{lidar};
-        pointCloudReader.start(mode);
+        DepthImageReader depthImageReader{lidar};
+        depthImageReader.start(mode);
 
         // frames go to the output file, their timestamps to "<output file>.ts"
         std::ofstream timestampOutput;
@@ -270,7 +270,7 @@ int main(int argc, char** argv)
             std::cout << "Received signal : " << sigNum << ", trying to stop all resources\n";
             viewer.stop();
             lidar.stop();
-            pointCloudReader.stop();
+            depthImageReader.stop();
             input.close();
             if(frameWriter)
             {

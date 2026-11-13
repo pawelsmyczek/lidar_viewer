@@ -93,18 +93,18 @@ public:
     using Frame3D = Frame < FRAME_SIZE_3D >;
     using Frame2D = Frame < FRAME_SIZE_2D >;
 
-    using PointCloud3D = std::array<uint16_t , 160u * 60u>;
-    using PointCloud2D = std::array<uint16_t , 160u>;
+    using DepthImage3D = std::array<uint16_t , 160u * 60u>;
+    using DepthImage2D = std::array<uint16_t , 160u>;
 
     /// accessor function for 3d point cloud
-    using PointCloud3DAccessorFunction = std::function<void( const PointCloud3D&)>;
+    using DepthImage3DAccessorFunction = std::function<void( const DepthImage3D&)>;
 
     /// accessor function for 3d point cloud
     template <typename ...Args>
-    using PointCloud3DAccessorFunctionWithArgs = std::function<void( const PointCloud3D&, Args&... )>;
+    using DepthImage3DAccessorFunctionWithArgs = std::function<void( const DepthImage3D&, Args&... )>;
 
     /// accessor function for 3d point cloud
-    using PointCloud2DAccessorFunction = std::function<void( const PointCloud2D& )>;
+    using DepthImage2DAccessorFunction = std::function<void( const DepthImage2D& )>;
 
     /// accessor function for 3d frame
     using Frame3DAccessorFunction = std::function<void(const Frame3D& )>;
@@ -112,8 +112,8 @@ public:
     using Frame2DAccessorFunction = std::function<void(const Frame2D& )>;
 
     /// accessor functions which also get the timestamp of the data they receive
-    using TimedPointCloud3DAccessorFunction = std::function<void( const PointCloud3D&, Timestamp )>;
-    using TimedPointCloud2DAccessorFunction = std::function<void( const PointCloud2D&, Timestamp )>;
+    using TimedDepthImage3DAccessorFunction = std::function<void( const DepthImage3D&, Timestamp )>;
+    using TimedDepthImage2DAccessorFunction = std::function<void( const DepthImage2D&, Timestamp )>;
     using TimedFrame3DAccessorFunction = std::function<void( const Frame3D&, Timestamp )>;
     using TimedFrame2DAccessorFunction = std::function<void( const Frame2D&, Timestamp )>;
 
@@ -122,26 +122,26 @@ public:
     using TimestampSource = std::function<Timestamp( Timestamp received )>;
 
     /// modifier function for 3d point cloud
-    using PointCloud3DModifierFunction = std::function<void( PointCloud3D& )>;
+    using DepthImage3DModifierFunction = std::function<void( DepthImage3D& )>;
     /// modifier function for 3d point cloud
-    using PointCloud2DModifierFunction = std::function<void( PointCloud2D& )>;
+    using DepthImage2DModifierFunction = std::function<void( DepthImage2D& )>;
 
     /// ctor
     /// @param ioStream i/o stream representing lidar
     explicit CygLidarD1(IoStream& ioStream);
 
     ///  prints device info, firmware / hardware revision
-    void printDeviceInfo();
+    void printDeviceInfo() const;
 
     /// configures device according to definition of struct Config
-    void configure(const Config cfg);
+    void configure(const Config cfg) const;
 
     /// sends a measurements receival start command according to mode
     /// @param mode take a look into Mode definition
-    void run(Mode mode = Mode::Mode2D);
+    void run(Mode mode = Mode::Mode2D) const;
 
     /// stop measurement receival command
-    void stop();
+    void stop()const;
 
     const std::array<uint16_t , 160u * 60u>* get3dFrame() const;
 
@@ -160,32 +160,32 @@ public:
 
     /// uses the 3D point cloud without modifying it, atomic access
     /// @param accessor3d function to access the 3d structure
-    virtual void use3dPointCloud(PointCloud3DAccessorFunction&& accessor3d) const;
+    virtual void use3dDepthImage(DepthImage3DAccessorFunction&& accessor3d) const;
 
     /// uses the 3D point cloud without modifying it, atomic access
     /// @param accessor3d function to access the 3d structure
     template <typename ... Args>
-    void use3dPointCloudWithArgs(PointCloud3DAccessorFunctionWithArgs<Args&...> accessor3d, Args&... args) const
+    void use3dDepthImageWithArgs(DepthImage3DAccessorFunctionWithArgs<Args&...> accessor3d, Args&... args) const
     {
         std::lock_guard lGuard{rwMutex};
         if (!accessor3d)
         {
             return;
         }
-        accessor3d(pointcloud3d, args...);
+        accessor3d(depthImage3d, args...);
     }
 
     /// uses the 2D point cloud without modifying it, atomic access
     /// @param accessor2d function to access the 2d structure
-    void use2dPointCloud(PointCloud2DAccessorFunction&& accessor2d) const;
+    void use2dDepthImage(DepthImage2DAccessorFunction&& accessor2d) const;
 
-    /// Like use3dPointCloud(), but the accessor also gets the timestamp of the frame the cloud comes from; both are read under
+    /// Like use3dDepthImage(), but the accessor also gets the timestamp of the frame the cloud comes from; both are read under
     /// one lock. A cloud not read yet has the default (epoch) timestamp.
     /// @param accessor3d function to access the 3d structure and its timestamp
-    void use3dPointCloudWithTimestamp(TimedPointCloud3DAccessorFunction&& accessor3d) const;
+    void use3dDepthImageWithTimestamp(TimedDepthImage3DAccessorFunction&& accessor3d) const;
 
     /// the same for the 2D point cloud
-    void use2dPointCloudWithTimestamp(TimedPointCloud2DAccessorFunction&& accessor2d) const;
+    void use2dDepthImageWithTimestamp(TimedDepthImage2DAccessorFunction&& accessor2d) const;
 
     /// Like use3dFrame(), but the accessor also gets the timestamp of the frame.
     void use3dFrameWithTimestamp(TimedFrame3DAccessorFunction&& accessor3d) const;
@@ -211,8 +211,8 @@ public:
 
 private:
 
-    template < typename Frame, typename ParsingFunction, typename TargetPointCloud>
-    void readAndParseFrame( Frame& returnedFrame, ParsingFunction&& parsingFunction, TargetPointCloud& targetPointCloud,
+    template < typename Frame, typename ParsingFunction, typename TargetDepthImage>
+    void readAndParseFrame( Frame& returnedFrame, ParsingFunction&& parsingFunction, TargetDepthImage& targetDepthImage,
                             Timestamp& targetTimestamp)
     {
         try
@@ -223,7 +223,7 @@ private:
                 return ;
             }
             const auto returnedPayload = returnedFrame.payload();
-            parsingFunction(targetPointCloud, returnedPayload);
+            parsingFunction(targetDepthImage, returnedPayload);
             targetTimestamp = timestampSource ? timestampSource(returnedFrame.timestamp()) : returnedFrame.timestamp();
         }
         catch (std::exception const & e)
@@ -237,8 +237,8 @@ private:
     IoStream& ioStream;
     Frame < FRAME_SIZE_3D > frame3D;
     Frame < FRAME_SIZE_2D > frame2D;
-    PointCloud3D pointcloud3d;
-    PointCloud2D pointcloud2d;
+    DepthImage3D depthImage3d;
+    DepthImage2D depthImage2d;
     Timestamp timestamp3d{};
     Timestamp timestamp2d{};
     TimestampSource timestampSource{};

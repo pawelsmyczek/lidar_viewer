@@ -222,7 +222,7 @@ int main(int argc, char** argv)
 
         slam::LidarOdometry odometry{p};
         std::vector<Row> rows;
-        dev::CygLidarD1::PointCloud3D previousDepth{};
+        dev::CygLidarD1::DepthImage3D previousDepth{};
         dev::Timestamp lastStamp{};
         size_t frames = 0;
         size_t duplicates = 0;
@@ -245,9 +245,9 @@ int main(int argc, char** argv)
             {
                 break;   // the end of the recording
             }
-            dev::CygLidarD1::PointCloud3D depth{};
+            dev::CygLidarD1::DepthImage3D depth{};
             dev::Timestamp stamp{};
-            lidar.use3dPointCloudWithTimestamp([&](const auto& cloud, dev::Timestamp t) { depth = cloud; stamp = t; });
+            lidar.use3dDepthImageWithTimestamp([&](const auto& cloud, dev::Timestamp t) { depth = cloud; stamp = t; });
             if (stamp == lastStamp)
             {
                 ++notReceived;   // a frame with a wrong header: nothing new was parsed

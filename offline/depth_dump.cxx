@@ -35,15 +35,15 @@ int main(int argc, char** argv)
     lidar.setTimestampSource(std::ref(replay));
     std::ofstream out{argv[2], std::ios::binary};
 
-    dev::CygLidarD1::PointCloud3D previous{};
+    dev::CygLidarD1::DepthImage3D previous{};
     dev::Timestamp lastStamp{}, firstStamp{};
     size_t frames = 0;
     for (;;)
     {
         try { lidar.readAndParse3dFrame(); } catch (const std::exception&) { break; }
-        dev::CygLidarD1::PointCloud3D depth{};
+        dev::CygLidarD1::DepthImage3D depth{};
         dev::Timestamp stamp{};
-        lidar.use3dPointCloudWithTimestamp([&](const auto& cloud, dev::Timestamp t) { depth = cloud; stamp = t; });
+        lidar.use3dDepthImageWithTimestamp([&](const auto& cloud, dev::Timestamp t) { depth = cloud; stamp = t; });
         if (stamp == lastStamp || (frames > 0 && depth == previous)) { continue; }
         lastStamp = stamp;
         previous = depth;

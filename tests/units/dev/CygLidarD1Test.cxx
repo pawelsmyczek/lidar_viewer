@@ -76,7 +76,7 @@ TEST(CygLidarD1Test, CygLidarD1DepthImageReadAndUseTestPositiveCase)
     IoStream ioStream{std::move(dummyStream)};
     CygLidarD1 lidar{ioStream};
     lidar.readAndParse3dFrame();
-    lidar.use3dPointCloud([](const CygLidarD1::PointCloud3D& ) {});
+    lidar.use3dDepthImage([](const CygLidarD1::DepthImage3D& ) {});
 }
 
 TEST(CygLidarD1Test, CygLidarD12dFrameReadAndUseTestPositiveCase)
@@ -132,7 +132,7 @@ TEST(CygLidarD1Test, CygLidarD12dFrameReadAndUseTestPositiveCase)
     IoStream ioStream{std::move(dummyStream)};
     CygLidarD1 lidar{ioStream};
     lidar.readAndParse2dFrame();
-    lidar.use2dPointCloud([](const CygLidarD1::PointCloud2D& ) {});
+    lidar.use2dDepthImage([](const CygLidarD1::DepthImage2D& ) {});
 }
 
 TEST(CygLidarD1Test, CygLidarD1DepthImageReadTestWrongHeaderCase)

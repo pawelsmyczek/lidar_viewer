@@ -49,8 +49,8 @@ CygLidarD1::CygLidarD1(IoStream& _ioStream)
 : ioStream{_ioStream}
 , frame3D{}
 , frame2D{}
-, pointcloud3d{}
-, pointcloud2d{}
+, depthImage3d{}
+, depthImage2d{}
 , failureInRead{false}
 { }
 
@@ -59,7 +59,7 @@ CygLidarD1::~CygLidarD1() noexcept
     stop();
 }
 
-std::ostream& operator << (std::ostream& outStream, const Frame<7>& deviceInfo)
+static std::ostream& operator << (std::ostream& outStream, const Frame<7>& deviceInfo)
 {
     for ( const auto value: *deviceInfo.payload() )
     {
@@ -68,7 +68,7 @@ std::ostream& operator << (std::ostream& outStream, const Frame<7>& deviceInfo)
     return outStream;
 }
 
-void CygLidarD1::printDeviceInfo()
+void CygLidarD1::printDeviceInfo() const
 {
     using Resp = Frame<7u>;
     write(Req2({RequestTypes::DeviceInfo, 0x00u}), ioStream);
@@ -82,7 +82,7 @@ void CygLidarD1::printDeviceInfo()
     return ;
 }
 
-void CygLidarD1::configure(const Config cfg)
+void CygLidarD1::configure(const Config cfg) const
 {
     write( Req2({RequestTypes::BaudRate, static_cast<uint8_t>(cfg.baudRate)} ), ioStream );
     const auto pulseDuration = cfg.pulseDuration.get();
@@ -92,7 +92,7 @@ void CygLidarD1::configure(const Config cfg)
     write( Req2({RequestTypes::SetSensitivity, static_cast<uint8_t>(cfg.sensitivity)} ), ioStream );
 }
 
-void CygLidarD1::run(Mode mode)
+void CygLidarD1::run(Mode mode) const
 {
     write(Req2( {static_cast<uint8_t>(mode), 0x00u} ), ioStream);
 }
@@ -119,7 +119,7 @@ void CygLidarD1::readAndParse3dFrame()
             *frame3dIt = static_cast<uint16_t>(((secondEl & 0xfu) << 8u) | thirdEl);
         }
     };
-    readAndParseFrame(frame3D, parsingFunction, pointcloud3d, timestamp3d);
+    readAndParseFrame(frame3D, parsingFunction, depthImage3d, timestamp3d);
 }
 
 void CygLidarD1::readAndParse2dFrame()
@@ -139,30 +139,30 @@ void CygLidarD1::readAndParse2dFrame()
             *frame2dIt |= ((secondEl & 0xfu) << 8u);
         }
     };
-    readAndParseFrame( frame2D , parsingFunction, pointcloud2d, timestamp2d);
+    readAndParseFrame( frame2D , parsingFunction, depthImage2d, timestamp2d);
 }
 
-void CygLidarD1::use2dPointCloud(CygLidarD1::PointCloud2DAccessorFunction&& accessor2d) const
+void CygLidarD1::use2dDepthImage(CygLidarD1::DepthImage2DAccessorFunction&& accessor2d) const
 {
     std::lock_guard lGuard{rwMutex};
     if(!accessor2d)
     {
         return ;
     }
-    accessor2d(pointcloud2d);
+    accessor2d(depthImage2d);
 }
 
-void CygLidarD1::use3dPointCloud(CygLidarD1::PointCloud3DAccessorFunction&& accessor3d) const
+void CygLidarD1::use3dDepthImage(CygLidarD1::DepthImage3DAccessorFunction&& accessor3d) const
 {
     std::lock_guard lGuard{rwMutex};
     if (!accessor3d)
     {
         return;
     }
-    accessor3d(pointcloud3d);
+    accessor3d(depthImage3d);
 }
 
-void CygLidarD1::stop()
+void CygLidarD1::stop() const
 {
     write(Req2( {0x02, 0x00u} ),ioStream);
 }
@@ -187,24 +187,24 @@ void CygLidarD1::use2dFrame(CygLidarD1::Frame2DAccessorFunction &&accessor2d) co
     accessor2d(frame2D);
 }
 
-void CygLidarD1::use3dPointCloudWithTimestamp(CygLidarD1::TimedPointCloud3DAccessorFunction&& accessor3d) const
+void CygLidarD1::use3dDepthImageWithTimestamp(CygLidarD1::TimedDepthImage3DAccessorFunction&& accessor3d) const
 {
     std::lock_guard lGuard{rwMutex};
     if (!accessor3d)
     {
         return;
     }
-    accessor3d(pointcloud3d, timestamp3d);
+    accessor3d(depthImage3d, timestamp3d);
 }
 
-void CygLidarD1::use2dPointCloudWithTimestamp(CygLidarD1::TimedPointCloud2DAccessorFunction&& accessor2d) const
+void CygLidarD1::use2dDepthImageWithTimestamp(CygLidarD1::TimedDepthImage2DAccessorFunction&& accessor2d) const
 {
     std::lock_guard lGuard{rwMutex};
     if (!accessor2d)
     {
         return;
     }
-    accessor2d(pointcloud2d, timestamp2d);
+    accessor2d(depthImage2d, timestamp2d);
 }
 
 void CygLidarD1::use3dFrameWithTimestamp(CygLidarD1::TimedFrame3DAccessorFunction&& accessor3d) const

@@ -1,5 +1,5 @@
-#ifndef LIDAR_VIEWER_POINTCLOUDREADER_H
-#define LIDAR_VIEWER_POINTCLOUDREADER_H
+#ifndef LIDAR_VIEWER_DEPTHIMAGEREADER_H
+#define LIDAR_VIEWER_DEPTHIMAGEREADER_H
 
 #include "CygLidarD1.h"
 
@@ -11,24 +11,24 @@
 namespace lidar_viewer::dev
 {
 
-template < class PointCloudProvider >
-class PointCloudReader
+template < class DepthImageProvider >
+class DepthImageReader
 {
 public:
 
-    explicit PointCloudReader(PointCloudProvider &lidar)
+    explicit DepthImageReader(DepthImageProvider &lidar)
             : lidar{lidar}
             , stopThread{false}
             , rxFuture{}
     { }
 
-    ~PointCloudReader() noexcept
+    ~DepthImageReader() noexcept
     {
         stop();
     }
 
     /// start measurement receival thread
-    void start(PointCloudProvider::Mode mode)
+    void start(DepthImageProvider::Mode mode)
     {
         using namespace std::string_literals;
         using namespace std::chrono_literals;
@@ -38,8 +38,8 @@ public:
               {
                   for( ; !stopThread.load() ; )
                   {
-                      mode == PointCloudProvider::Mode::Mode3D ? lidar.readAndParse3dFrame()
-                                       : mode == PointCloudProvider::Mode::Mode2D ? lidar.readAndParse2dFrame()
+                      mode == DepthImageProvider::Mode::Mode3D ? lidar.readAndParse3dFrame()
+                                       : mode == DepthImageProvider::Mode::Mode2D ? lidar.readAndParse2dFrame()
                                        : (void)mode; // TODO: dual mode
                       std::this_thread::sleep_for(2ms);
                   }
@@ -71,18 +71,18 @@ public:
         }
     }
 
-    PointCloudReader(const PointCloudReader&) = delete;
-    PointCloudReader& operator = (const PointCloudReader&) = delete;
-    PointCloudReader(PointCloudReader&&) = delete;
-    PointCloudReader& operator = (PointCloudReader&&) = delete;
+    DepthImageReader(const DepthImageReader&) = delete;
+    DepthImageReader& operator = (const DepthImageReader&) = delete;
+    DepthImageReader(DepthImageReader&&) = delete;
+    DepthImageReader& operator = (DepthImageReader&&) = delete;
 
 private:
 
-    PointCloudProvider& lidar;
+    DepthImageProvider& lidar;
     std::atomic<bool> stopThread;
     std::future<void> rxFuture;
 };
 
 } // namespace lidar_viewer::dev
 
-#endif //LIDAR_VIEWER_POINTCLOUDREADER_H
+#endif //LIDAR_VIEWER_DEPTHIMAGEREADER_H

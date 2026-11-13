@@ -144,7 +144,7 @@ TEST(DeviceTimestampTest, ACloudWhichWasNotReadHasTheEpochTimestamp)
     CygLidarD1 lidar{*fake.ioStream};
     bool called = false;
 
-    lidar.use3dPointCloudWithTimestamp([&](const CygLidarD1::PointCloud3D&, Timestamp timestamp)
+    lidar.use3dDepthImageWithTimestamp([&](const CygLidarD1::DepthImage3D&, Timestamp timestamp)
     {
         called = true;
         EXPECT_EQ(timestamp, Timestamp{});
@@ -164,7 +164,7 @@ TEST(DeviceTimestampTest, ReadingA3dFrameStampsTheCloudAndTheFrame)
 
     Timestamp ofCloud{};
     Timestamp ofFrame{};
-    lidar.use3dPointCloudWithTimestamp([&](const auto&, Timestamp timestamp) { ofCloud = timestamp; });
+    lidar.use3dDepthImageWithTimestamp([&](const auto&, Timestamp timestamp) { ofCloud = timestamp; });
     lidar.use3dFrameWithTimestamp([&](const auto&, Timestamp timestamp) { ofFrame = timestamp; });
     EXPECT_LE(before, ofCloud);
     EXPECT_LE(ofCloud, after);
@@ -182,7 +182,7 @@ TEST(DeviceTimestampTest, ReadingA2dFrameStampsTheCloudAndTheFrame)
 
     Timestamp ofCloud{};
     Timestamp ofFrame{};
-    lidar.use2dPointCloudWithTimestamp([&](const auto&, Timestamp timestamp) { ofCloud = timestamp; });
+    lidar.use2dDepthImageWithTimestamp([&](const auto&, Timestamp timestamp) { ofCloud = timestamp; });
     lidar.use2dFrameWithTimestamp([&](const auto&, Timestamp timestamp) { ofFrame = timestamp; });
     EXPECT_LE(before, ofCloud);
     EXPECT_LE(ofCloud, after);
@@ -197,10 +197,10 @@ TEST(DeviceTimestampTest, EachNewFrameGetsALaterTimestamp)
     Timestamp second{};
 
     lidar.readAndParse3dFrame();
-    lidar.use3dPointCloudWithTimestamp([&](const auto&, Timestamp timestamp) { first = timestamp; });
+    lidar.use3dDepthImageWithTimestamp([&](const auto&, Timestamp timestamp) { first = timestamp; });
     std::this_thread::sleep_for(3ms);
     lidar.readAndParse3dFrame();
-    lidar.use3dPointCloudWithTimestamp([&](const auto&, Timestamp timestamp) { second = timestamp; });
+    lidar.use3dDepthImageWithTimestamp([&](const auto&, Timestamp timestamp) { second = timestamp; });
 
     EXPECT_LT(first, second);
     EXPECT_GE(second - first, 3ms);
@@ -213,13 +213,13 @@ TEST(DeviceTimestampTest, AFrameWhichIsNotReceivedLeavesTheTimestampUnchanged)
     CygLidarD1 lidar{*fake.ioStream};
     lidar.readAndParse3dFrame();
     Timestamp afterTheGoodFrame{};
-    lidar.use3dPointCloudWithTimestamp([&](const auto&, Timestamp timestamp) { afterTheGoodFrame = timestamp; });
+    lidar.use3dDepthImageWithTimestamp([&](const auto&, Timestamp timestamp) { afterTheGoodFrame = timestamp; });
     std::this_thread::sleep_for(2ms);
 
     lidar.readAndParse3dFrame();   // the bad one
 
     Timestamp afterTheBadFrame{};
-    lidar.use3dPointCloudWithTimestamp([&](const auto&, Timestamp timestamp) { afterTheBadFrame = timestamp; });
+    lidar.use3dDepthImageWithTimestamp([&](const auto&, Timestamp timestamp) { afterTheBadFrame = timestamp; });
     EXPECT_NE(afterTheGoodFrame, Timestamp{});
     EXPECT_EQ(afterTheBadFrame, afterTheGoodFrame);
 }
@@ -240,7 +240,7 @@ TEST(DeviceTimestampTest, AFramesTimestampIsTakenAtItsHeaderNotAtTheEndOfTheTran
     const auto end = Clock::now();
 
     Timestamp timestamp{};
-    lidar.use3dPointCloudWithTimestamp([&](const auto&, Timestamp t) { timestamp = t; });
+    lidar.use3dDepthImageWithTimestamp([&](const auto&, Timestamp t) { timestamp = t; });
     EXPECT_GE(end - timestamp, 35ms);
 }
 
@@ -260,7 +260,7 @@ TEST(DeviceTimestampTest, ATimestampSourceDecidesTheTimestamp)
     const auto after = Clock::now();
 
     Timestamp timestamp{};
-    lidar.use3dPointCloudWithTimestamp([&](const auto&, Timestamp t) { timestamp = t; });
+    lidar.use3dDepthImageWithTimestamp([&](const auto&, Timestamp t) { timestamp = t; });
     EXPECT_EQ(timestamp, fromNanoseconds(42'000'000'000));
     EXPECT_LE(before, received) << "the source gets the time of reception";
     EXPECT_LE(received, after);
@@ -275,7 +275,7 @@ TEST(DeviceTimestampTest, TheTimestampSourceAlsoServesThe2dFrames)
     lidar.readAndParse2dFrame();
 
     Timestamp timestamp{};
-    lidar.use2dPointCloudWithTimestamp([&](const auto&, Timestamp t) { timestamp = t; });
+    lidar.use2dDepthImageWithTimestamp([&](const auto&, Timestamp t) { timestamp = t; });
     EXPECT_EQ(timestamp, fromNanoseconds(7));
 }
 
@@ -291,7 +291,7 @@ TEST(DeviceTimestampTest, AnEmptyTimestampSourceRestoresTheTimeOfReception)
     lidar.readAndParse3dFrame();
 
     Timestamp timestamp{};
-    lidar.use3dPointCloudWithTimestamp([&](const auto&, Timestamp t) { timestamp = t; });
+    lidar.use3dDepthImageWithTimestamp([&](const auto&, Timestamp t) { timestamp = t; });
     EXPECT_LE(before, timestamp);
 }
 
@@ -330,8 +330,8 @@ TEST(DeviceTimestampTest, EmptyTimedAccessorsAreIgnored)
     FakeLidar fake;
     CygLidarD1 lidar{*fake.ioStream};
 
-    EXPECT_NO_THROW(lidar.use3dPointCloudWithTimestamp({}));
-    EXPECT_NO_THROW(lidar.use2dPointCloudWithTimestamp({}));
+    EXPECT_NO_THROW(lidar.use3dDepthImageWithTimestamp({}));
+    EXPECT_NO_THROW(lidar.use2dDepthImageWithTimestamp({}));
     EXPECT_NO_THROW(lidar.use3dFrameWithTimestamp({}));
     EXPECT_NO_THROW(lidar.use2dFrameWithTimestamp({}));
 }

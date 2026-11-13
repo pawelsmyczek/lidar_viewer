@@ -2,7 +2,7 @@
 
 #include "lidar_viewer/dev/CygLidarD1.h"
 #include "lidar_viewer/dev/FrameWriter.h"
-#include "lidar_viewer/dev/PointCloudReader.h"
+#include "lidar_viewer/dev/DepthImageReader.h"
 #include "lidar_viewer/dev/Timestamp.h"
 #include "lidar_viewer/dev/TimestampFile.h"
 
@@ -288,7 +288,7 @@ TEST(FrameWriterTimestampTest, RecordsTheFramesOfARealDeviceWithIncreasingTimest
     Recording recording;
     std::ostringstream sidecar;
     FrameWriter<CygLidarD1> writer{lidar, *recording.ioStream, sidecar};
-    PointCloudReader<CygLidarD1> reader{lidar};
+    DepthImageReader<CygLidarD1> reader{lidar};
 
     writer.start();
     reader.start(CygLidarD1::Mode::Mode3D);

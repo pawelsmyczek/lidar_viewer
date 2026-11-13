@@ -20,7 +20,7 @@ public:
     {}
 
     MOCK_METHOD(bool, failedToRead, (), (const, override));
-    MOCK_METHOD(void, use3dPointCloud, (PointCloud3DAccessorFunction&& accessor3d), (const, override));
+    MOCK_METHOD(void, use3dDepthImage, (DepthImage3DAccessorFunction&& accessor3d), (const, override));
 };
 
 struct MockDrawPoint
@@ -80,7 +80,7 @@ TEST(DisplayFlatDepthImageTest, ProcessesValidPointCloud)
     std::array<uint16_t, 160*60> mockPointCloud{};
     // Simulate valid depth points
     std::fill(mockPointCloud.begin(), mockPointCloud.end(), 1000);
-    EXPECT_CALL(mockLidar, use3dPointCloud(_))
+    EXPECT_CALL(mockLidar, use3dDepthImage(_))
             .WillOnce(Invoke([&](auto func) { func(mockPointCloud); }));
 
     EXPECT_CALL(drawPoint, operatorCall(_, _)).Times(::testing::AtLeast(1));
@@ -101,7 +101,7 @@ TEST(DisplayFlatDepthImageTest, SkipsInvalidDepthValues)
     std::array<uint16_t, 160*60> mockPointCloud{};
     // Simulate aout of range depth points
     std::fill(mockPointCloud.begin(), mockPointCloud.end(), 5000);
-    EXPECT_CALL(mockLidar, use3dPointCloud(_))
+    EXPECT_CALL(mockLidar, use3dDepthImage(_))
             .WillOnce(Invoke([&](auto func) { func(mockPointCloud); }));
 
     EXPECT_CALL(drawPoint, operatorCall(_, _)).Times(0); // No calls expected

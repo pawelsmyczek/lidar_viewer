@@ -53,7 +53,7 @@ bool displayFlatDepthImage(const dev::CygLidarD1* lidar, const geometry::types::
     constexpr auto rScalar = ( ( depthRange.second / 2u ) - 1u ) * 255u;
     constexpr auto bScalar = ( ( depthRange.first ) - 1u ) * 255u;
 
-    lidar->use3dPointCloud([&](const auto& pointCloud)
+    lidar->use3dDepthImage([&](const auto& pointCloud)
     {
     for ( auto y = 0u; y < depthFrameAttributes.frameResolution.second; ++y )
     {

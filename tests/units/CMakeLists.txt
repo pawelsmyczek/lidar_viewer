@@ -11,7 +11,7 @@ add_executable(${NAME}
         dev/CygLidarD1Test.cxx
         dev/CyglidarFrameTest.cxx
         dev/IoStreamTest.cxx
-        dev/PointCloudProviderTest.cxx
+        dev/DepthImageReaderTest.cxx
         dev/FrameWriterTest.cxx
         dev/TimestampTest.cxx
         dev/FrameTimestampTest.cxx

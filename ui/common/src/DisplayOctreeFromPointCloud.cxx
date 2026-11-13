@@ -27,7 +27,7 @@ bool displayOctreeFromPointCloud(const dev::CygLidarD1* lidar, const geometry::t
     using geometry::functions::downSample;
     using geometry::functions::calculateBoundingBoxFromPointCloud;
     using geometry::functions::getDepthImageToPointCloudProcessor;
-    using DepthImage3D = dev::CygLidarD1::PointCloud3D;
+    using DepthImage3D = dev::CygLidarD1::DepthImage3D;
     if(!lidar)
     {
         return false;
@@ -42,7 +42,7 @@ bool displayOctreeFromPointCloud(const dev::CygLidarD1* lidar, const geometry::t
 
     auto conversionFunction = getDepthImageToPointCloudProcessor<DepthImage3D>(depthFrameAttributes, screenRanges);
     PointCloud3D<float> pointCloudV;
-    lidar->use3dPointCloudWithArgs(conversionFunction, pointCloudV);
+    lidar->use3dDepthImageWithArgs(conversionFunction, pointCloudV);
 
     const auto pcDownSampled = downSample(pointCloudV, 0.13);
 
