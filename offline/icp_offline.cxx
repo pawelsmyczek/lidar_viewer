@@ -8,11 +8,11 @@
 // The recording is the file written by `lidar_viewer -o recording.bin`; its timestamps are read from
 // recording.bin.ts when that exists.
 
-#include "lidar_viewer/dev/CygLidarD1.h"
-#include "lidar_viewer/dev/IoStream.h"
+#include "lidar_viewer/dev/cyglidar/CygLidarD1.h"
+#include "lidar_viewer/dev/io/IoStream.h"
 #include "RecordingStream.h"
-#include "lidar_viewer/dev/Timestamp.h"
-#include "lidar_viewer/dev/TimestampFile.h"
+#include "lidar_viewer/dev/io/Timestamp.h"
+#include "lidar_viewer/dev/io/TimestampFile.h"
 #include "lidar_viewer/geometry/functions/DepthImageToMetricPointCloudWithNormals.h"
 #include "lidar_viewer/geometry/types/CygLidarD1DepthFrame.h"
 #include "lidar_viewer/linalg/Vector.h"
@@ -196,16 +196,16 @@ int main(int argc, char** argv)
 
     try
     {
-        dev::IoStream input;
+        dev::io::IoStream input;
         input.createAndOpen<RecordingStream>(options->recording);
-        dev::CygLidarD1 lidar{input};
+        dev::cyglidar::CygLidarD1 lidar{input};
 
         std::ifstream timestampFile{options->recording + ".ts", std::ios::binary};
-        dev::ReplayTimestamps replay{timestampFile.is_open() ? &timestampFile : nullptr};
+        dev::io::ReplayTimestamps replay{timestampFile.is_open() ? &timestampFile : nullptr};
         lidar.setTimestampSource(std::ref(replay));
 
         const auto& attributes = geometry::types::CygLidarD1DepthFrame;   // the same as in the viewer
-        static_assert(geometry::types::CygLidarD1DepthFrame.frameResolution == dev::CygLidarD1::get3dFrameWindow());
+        static_assert(geometry::types::CygLidarD1DepthFrame.frameResolution == dev::cyglidar::CygLidarD1::get3dFrameWindow());
         const auto& p = options->odometry;
         std::cout << "Recording: " << options->recording << "\n"
                   << "Timestamps: " << (replay.hasRecordedTimestamps() ? "recorded (" + options->recording + ".ts)"
@@ -222,8 +222,8 @@ int main(int argc, char** argv)
 
         slam::LidarOdometry odometry{p};
         std::vector<Row> rows;
-        dev::CygLidarD1::DepthImage3D previousDepth{};
-        dev::Timestamp lastStamp{};
+        dev::cyglidar::CygLidarD1::DepthImage3D previousDepth{};
+        dev::io::Timestamp lastStamp{};
         size_t frames = 0;
         size_t duplicates = 0;
         size_t notReceived = 0;
@@ -245,9 +245,9 @@ int main(int argc, char** argv)
             {
                 break;   // the end of the recording
             }
-            dev::CygLidarD1::DepthImage3D depth{};
-            dev::Timestamp stamp{};
-            lidar.use3dDepthImageWithTimestamp([&](const auto& cloud, dev::Timestamp t) { depth = cloud; stamp = t; });
+            dev::cyglidar::CygLidarD1::DepthImage3D depth{};
+            dev::io::Timestamp stamp{};
+            lidar.use3dDepthImageWithTimestamp([&](const auto& cloud, dev::io::Timestamp t) { depth = cloud; stamp = t; });
             if (stamp == lastStamp)
             {
                 ++notReceived;   // a frame with a wrong header: nothing new was parsed

@@ -1,8 +1,8 @@
 #ifndef LIDAR_VIEWER_TESTS_FAKELIDARSTREAM_H
 #define LIDAR_VIEWER_TESTS_FAKELIDARSTREAM_H
 
-#include "lidar_viewer/dev/IoStream.h"
-#include "lidar_viewer/dev/IoStreamBase.h"
+#include "lidar_viewer/dev/io/IoStream.h"
+#include "lidar_viewer/dev/io/IoStreamBase.h"
 
 #include <cstdint>
 #include <functional>
@@ -16,7 +16,7 @@ namespace lidar_viewer::tests::units
 /// An i/o stream which serves the bytes it was given, as the lidar would send them. Bytes can be
 /// added at any time, and a function can be called before every read to simulate the delays.
 class FakeLidarStream
-        : public dev::IoStreamBase
+        : public dev::io::IoStreamBase
 {
 public:
     /// called before the read number `index` (counted from zero)
@@ -71,11 +71,11 @@ struct FakeLidar
     {
         auto fake = std::make_unique<FakeLidarStream>();
         stream = fake.get();
-        ioStream = std::make_unique<dev::IoStream>(std::move(fake));
+        ioStream = std::make_unique<dev::io::IoStream>(std::move(fake));
     }
 
     FakeLidarStream* stream{nullptr};            ///< owned by ioStream
-    std::unique_ptr<dev::IoStream> ioStream;
+    std::unique_ptr<dev::io::IoStream> ioStream;
 };
 
 } // namespace lidar_viewer::tests::units

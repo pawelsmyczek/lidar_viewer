@@ -1,5 +1,5 @@
 #include "lidar_viewer/ui/display/DisplayOctreeFromPointCloud.h"
-#include "lidar_viewer/dev/CygLidarD1.h"
+#include "lidar_viewer/dev/cyglidar/CygLidarD1.h"
 
 #include "lidar_viewer/linalg/Point.h"
 #include "lidar_viewer/geometry/types/Box.h"
@@ -18,7 +18,7 @@ using MapGlFloat3 = std::array<float , 3>;
 template <typename CoordType>
 using Box3D = lidar_viewer::geometry::types::Box<lidar_viewer::linalg::Point3D<CoordType>>;
 
-bool displayOctreeFromPointCloud(const dev::CygLidarD1* lidar, const geometry::types::ScreenRanges& screenRanges
+bool displayOctreeFromPointCloud(const dev::cyglidar::CygLidarD1* lidar, const geometry::types::ScreenRanges& screenRanges
                                                                 , lidar_viewer::ui::drawing::DrawCubeColorFloatArr drawCube
                                                                 , lidar_viewer::ui::drawing::DrawPointColorFloatArr drawPoint)
 {
@@ -27,7 +27,7 @@ bool displayOctreeFromPointCloud(const dev::CygLidarD1* lidar, const geometry::t
     using geometry::functions::downSample;
     using geometry::functions::calculateBoundingBoxFromPointCloud;
     using geometry::functions::getDepthImageToPointCloudProcessor;
-    using DepthImage3D = dev::CygLidarD1::DepthImage3D;
+    using DepthImage3D = dev::cyglidar::CygLidarD1::DepthImage3D;
     if(!lidar)
     {
         return false;
@@ -38,7 +38,7 @@ bool displayOctreeFromPointCloud(const dev::CygLidarD1* lidar, const geometry::t
     }
 
     constexpr const auto& depthFrameAttributes = geometry::types::CygLidarD1DepthFrame;
-    static_assert(depthFrameAttributes.frameResolution == dev::CygLidarD1::get3dFrameWindow());
+    static_assert(depthFrameAttributes.frameResolution == dev::cyglidar::CygLidarD1::get3dFrameWindow());
 
     auto conversionFunction = getDepthImageToPointCloudProcessor<DepthImage3D>(depthFrameAttributes, screenRanges);
     PointCloud3D<float> pointCloudV;

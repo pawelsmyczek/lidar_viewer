@@ -22,7 +22,7 @@
 namespace lidar_viewer::slam
 {
 
-/// Time of a scan, the same type as dev::Timestamp (repeated to avoid depending on the device library).
+/// Time of a scan, the same type as dev::io::Timestamp (repeated to avoid depending on the device library).
 using Timestamp = std::chrono::steady_clock::time_point;
 
 /// A scan: the points in metres, in the frame of the sensor.

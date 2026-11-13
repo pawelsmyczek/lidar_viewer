@@ -1,7 +1,7 @@
 #ifndef LIDAR_VIEWER_OFFLINE_RECORDINGSTREAM_H
 #define LIDAR_VIEWER_OFFLINE_RECORDINGSTREAM_H
 
-#include "lidar_viewer/dev/IoStreamBase.h"
+#include "lidar_viewer/dev/io/IoStreamBase.h"
 
 #include <chrono>
 #include <fstream>
@@ -11,10 +11,10 @@
 namespace lidar_viewer::offline
 {
 
-/// The recording read like a lidar would send it: no delays (unlike dev::BinaryFile, which sleeps
+/// The recording read like a lidar would send it: no delays (unlike dev::io::BinaryFile, which sleeps
 /// at every read) and the file is opened for reading only.
 class RecordingStream
-        : public dev::IoStreamBase
+        : public dev::io::IoStreamBase
 {
 public:
     explicit RecordingStream(const std::string& fileName)

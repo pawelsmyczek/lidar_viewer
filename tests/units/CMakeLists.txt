@@ -6,17 +6,18 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} --coverage -O0 -fprofile-arcs -ftest-cov
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fprofile-arcs -ftest-coverage")
 
 add_executable(${NAME}
-        dev/StaturOrTest.cxx
-        dev/BinaryFileTest.cxx
-        dev/CygLidarD1Test.cxx
-        dev/CyglidarFrameTest.cxx
-        dev/IoStreamTest.cxx
-        dev/DepthImageReaderTest.cxx
-        dev/FrameWriterTest.cxx
-        dev/TimestampTest.cxx
-        dev/FrameTimestampTest.cxx
-        dev/TimestampFileTest.cxx
-        dev/FrameWriterTimestampTest.cxx
+        dev/io/StaturOrTest.cxx
+        dev/io/BinaryFileTest.cxx
+        dev/cyglidar/CygLidarD1Test.cxx
+        dev/cyglidar/CyglidarFrameTest.cxx
+        dev/cyglidar/DepthImageDecoderTest.cxx
+        dev/io/IoStreamTest.cxx
+        dev/cyglidar/DepthImageReaderTest.cxx
+        dev/cyglidar/FrameWriterTest.cxx
+        dev/io/TimestampTest.cxx
+        dev/cyglidar/FrameTimestampTest.cxx
+        dev/io/TimestampFileTest.cxx
+        dev/cyglidar/FrameWriterTimestampTest.cxx
         geometry/BoxTest.cxx
         geometry/DownSampleTest.cxx
         geometry/DepthImageToMetricPointCloudTest.cxx

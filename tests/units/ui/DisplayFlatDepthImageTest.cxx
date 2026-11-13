@@ -1,6 +1,6 @@
-#include "lidar_viewer/dev/CygLidarD1.h"
-#include "lidar_viewer/dev/IoStream.h"
-#include "lidar_viewer/dev/IoStreamBase.h"
+#include "lidar_viewer/dev/cyglidar/CygLidarD1.h"
+#include "lidar_viewer/dev/io/IoStream.h"
+#include "lidar_viewer/dev/io/IoStreamBase.h"
 #include "lidar_viewer/ui/display/DisplayFlatDepthImage.h"
 
 #include <gtest/gtest.h>
@@ -12,11 +12,11 @@ using ::testing::Invoke;
 namespace lidar_viewer::tests::units
 {
 
-class MockCygLidarD1 : public dev::CygLidarD1
+class MockCygLidarD1 : public dev::cyglidar::CygLidarD1
 {
 public:
-    MockCygLidarD1(dev::IoStream& ioStream)
-    : dev::CygLidarD1(ioStream)
+    MockCygLidarD1(dev::io::IoStream& ioStream)
+    : dev::cyglidar::CygLidarD1(ioStream)
     {}
 
     MOCK_METHOD(bool, failedToRead, (), (const, override));
@@ -36,7 +36,7 @@ struct MockDrawPoint
 };
 
 class MockIoStream
-        : public dev::IoStreamBase
+        : public dev::io::IoStreamBase
 {
 public:
     MockIoStream() = default;
@@ -58,7 +58,7 @@ TEST(DisplayFlatDepthImageTest, ReturnsFalseIfLidarIsNull)
 TEST(DisplayFlatDepthImageTest, ReturnsFalseIfLidarFailsToRead)
 {
     auto mockIoStream = std::make_unique<MockIoStream>();
-    dev::IoStream ioStream{std::move(mockIoStream)};
+    dev::io::IoStream ioStream{std::move(mockIoStream)};
     MockCygLidarD1 mockLidar{ioStream};
     MockDrawPoint drawPoint;
 
@@ -71,7 +71,7 @@ TEST(DisplayFlatDepthImageTest, ProcessesValidPointCloud)
 {
     using ::testing::_;
     auto mockIoStream = std::make_unique<MockIoStream>();
-    dev::IoStream ioStream{std::move(mockIoStream)};
+    dev::io::IoStream ioStream{std::move(mockIoStream)};
     MockCygLidarD1 mockLidar{ioStream};
     MockDrawPoint drawPoint;
 
@@ -92,7 +92,7 @@ TEST(DisplayFlatDepthImageTest, SkipsInvalidDepthValues)
 {
     using ::testing::_;
     auto mockIoStream = std::make_unique<MockIoStream>();
-    dev::IoStream ioStream{std::move(mockIoStream)};
+    dev::io::IoStream ioStream{std::move(mockIoStream)};
     MockCygLidarD1 mockLidar{ioStream};
     MockDrawPoint drawPoint;
 

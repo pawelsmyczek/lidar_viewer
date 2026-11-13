@@ -1,7 +1,7 @@
 #include "lidar_viewer/ui/display/DisplayFlatDepthImage.h"
 
 #include "lidar_viewer/linalg/Point.h"
-#include "lidar_viewer/dev/CygLidarD1.h"
+#include "lidar_viewer/dev/cyglidar/CygLidarD1.h"
 #include "lidar_viewer/geometry/types/CygLidarD1DepthFrame.h"
 #include "lidar_viewer/geometry/types/ScreenRanges.h"
 #include "lidar_viewer/geometry/functions/Utilities.h"
@@ -11,7 +11,7 @@ namespace lidar_viewer::ui
 using MapGlFloat3 = std::array<float, 3>;
 using MapGlUByte3 = std::array<uint8_t , 3>;
 
-bool displayFlatDepthImage(const dev::CygLidarD1* lidar, const geometry::types::ScreenRanges& screenRanges,
+bool displayFlatDepthImage(const dev::cyglidar::CygLidarD1* lidar, const geometry::types::ScreenRanges& screenRanges,
                            const lidar_viewer::ui::drawing::DrawPointColorByteArr& drawPoint)
 {
     using geometry::functions::valueToRGBByte;
@@ -27,7 +27,7 @@ bool displayFlatDepthImage(const dev::CygLidarD1* lidar, const geometry::types::
     }
 
     constexpr const auto& depthFrameAttributes = geometry::types::CygLidarD1DepthFrame;
-    static_assert(depthFrameAttributes.frameResolution == dev::CygLidarD1::get3dFrameWindow());
+    static_assert(depthFrameAttributes.frameResolution == dev::cyglidar::CygLidarD1::get3dFrameWindow());
     constexpr geometry::types::UintRange depthRange = depthFrameAttributes.depthRange;
 
     const auto glFullScreenRangeX = screenRanges.fullRangeX();

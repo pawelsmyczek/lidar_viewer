@@ -7,8 +7,8 @@
 // It uses the geometry assumed by lidar_icp_offline (depth in millimetres, field of view 60 x 32.5
 // degrees, a depth noise of 2 mm).
 
-#include "lidar_viewer/dev/CygLidarD1.h"
-#include "lidar_viewer/dev/TimestampFile.h"
+#include "lidar_viewer/dev/cyglidar/CygLidarD1.h"
+#include "lidar_viewer/dev/io/TimestampFile.h"
 
 #include <array>
 #include <cmath>
@@ -20,7 +20,8 @@
 namespace
 {
 
-using namespace lidar_viewer::dev;
+using namespace lidar_viewer::dev::io;
+using namespace lidar_viewer::dev::cyglidar;
 
 double surfaceZ(const double x, const double y)
 {

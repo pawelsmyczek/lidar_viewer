@@ -7,10 +7,10 @@
 
 #include "RecordingStream.h"
 
-#include "lidar_viewer/dev/CygLidarD1.h"
-#include "lidar_viewer/dev/IoStream.h"
-#include "lidar_viewer/dev/Timestamp.h"
-#include "lidar_viewer/dev/TimestampFile.h"
+#include "lidar_viewer/dev/cyglidar/CygLidarD1.h"
+#include "lidar_viewer/dev/io/IoStream.h"
+#include "lidar_viewer/dev/io/Timestamp.h"
+#include "lidar_viewer/dev/io/TimestampFile.h"
 
 #include <cstdint>
 #include <cstdlib>
@@ -27,23 +27,23 @@ int main(int argc, char** argv)
         return EXIT_FAILURE;
     }
     const std::string recording = argv[1];
-    dev::IoStream input;
+    dev::io::IoStream input;
     input.createAndOpen<offline::RecordingStream>(recording);
-    dev::CygLidarD1 lidar{input};
+    dev::cyglidar::CygLidarD1 lidar{input};
     std::ifstream timestampFile{recording + ".ts", std::ios::binary};
-    dev::ReplayTimestamps replay{timestampFile.is_open() ? &timestampFile : nullptr};
+    dev::io::ReplayTimestamps replay{timestampFile.is_open() ? &timestampFile : nullptr};
     lidar.setTimestampSource(std::ref(replay));
     std::ofstream out{argv[2], std::ios::binary};
 
-    dev::CygLidarD1::DepthImage3D previous{};
-    dev::Timestamp lastStamp{}, firstStamp{};
+    dev::cyglidar::CygLidarD1::DepthImage3D previous{};
+    dev::io::Timestamp lastStamp{}, firstStamp{};
     size_t frames = 0;
     for (;;)
     {
         try { lidar.readAndParse3dFrame(); } catch (const std::exception&) { break; }
-        dev::CygLidarD1::DepthImage3D depth{};
-        dev::Timestamp stamp{};
-        lidar.use3dDepthImageWithTimestamp([&](const auto& cloud, dev::Timestamp t) { depth = cloud; stamp = t; });
+        dev::cyglidar::CygLidarD1::DepthImage3D depth{};
+        dev::io::Timestamp stamp{};
+        lidar.use3dDepthImageWithTimestamp([&](const auto& cloud, dev::io::Timestamp t) { depth = cloud; stamp = t; });
         if (stamp == lastStamp || (frames > 0 && depth == previous)) { continue; }
         lastStamp = stamp;
         previous = depth;

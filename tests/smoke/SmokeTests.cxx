@@ -1,8 +1,8 @@
-#include "lidar_viewer/dev/BinaryFile.h"
-#include "lidar_viewer/dev/CygLidarD1.h"
-#include "lidar_viewer/dev/FrameWriter.h"
-#include "lidar_viewer/dev/DepthImageReader.h"
-#include "lidar_viewer/dev/SerialPort.h"
+#include "lidar_viewer/dev/io/BinaryFile.h"
+#include "lidar_viewer/dev/cyglidar/CygLidarD1.h"
+#include "lidar_viewer/dev/cyglidar/FrameWriter.h"
+#include "lidar_viewer/dev/cyglidar/DepthImageReader.h"
+#include "lidar_viewer/dev/io/SerialPort.h"
 #include "lidar_viewer/ui/display/DisplayPointCloud.h"
 #include "lidar_viewer/ui/display/DisplayFlatDepthImage.h"
 #include "lidar_viewer/ui/display/DisplayOctreeFromPointCloud.h"
@@ -78,7 +78,8 @@ TEST(ViewManagerGlLifecycle, DestroyingAViewerWhichWasNeverStartedIsHarmless)
 }
 
 TEST(SmokeTestLidarViewer, SmokeTestLidarViewer3DMode) {
-    using namespace lidar_viewer::dev;
+    using namespace lidar_viewer::dev::io;
+    using namespace lidar_viewer::dev::cyglidar;
     using namespace lidar_viewer::ui;
     using Mode = CygLidarD1::Mode;
     using namespace std::string_literals;

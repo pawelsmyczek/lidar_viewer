@@ -1,8 +1,8 @@
-#include "lidar_viewer/dev/SerialPort.h"
-#include "lidar_viewer/dev/CygLidarD1.h"
-#include "lidar_viewer/dev/FrameWriter.h"
-#include "lidar_viewer/dev/DepthImageReader.h"
-#include "lidar_viewer/dev/TimestampFile.h"
+#include "lidar_viewer/dev/io/SerialPort.h"
+#include "lidar_viewer/dev/cyglidar/CygLidarD1.h"
+#include "lidar_viewer/dev/cyglidar/FrameWriter.h"
+#include "lidar_viewer/dev/cyglidar/DepthImageReader.h"
+#include "lidar_viewer/dev/io/TimestampFile.h"
 #include "lidar_viewer/geometry/types/CygLidarD1DepthFrame.h"
 #include "lidar_viewer/geometry/types/ProportionalScreenRanges.h"
 #include "lidar_viewer/ui/window/gl2/ViewManagerGl.h"
@@ -12,7 +12,7 @@
 #include "lidar_viewer/ui/drawing/gl2/DrawPoint.h"
 #include "lidar_viewer/ui/drawing/gl2/DrawString.h"
 #include "lidar_viewer/ui/display/DisplayPointCloud.h"
-#include "lidar_viewer/dev/BinaryFile.h"
+#include "lidar_viewer/dev/io/BinaryFile.h"
 #include "lidar_viewer/ui/display/DisplayOctreeFromPointCloud.h"
 #include "lidar_viewer/ui/display/DisplayFlatDepthImage.h"
 #include "lidar_viewer/ui/display/DisplayStatistics.h"
@@ -62,7 +62,8 @@ std::string usageString()
 
 int main(int argc, char** argv)
 {
-    using namespace lidar_viewer::dev;
+    using namespace lidar_viewer::dev::io;
+    using namespace lidar_viewer::dev::cyglidar;
     using namespace lidar_viewer::ui;
     using namespace std::chrono_literals;
     using PulseMode = CygLidarD1::PulseDuration::PulseMode;

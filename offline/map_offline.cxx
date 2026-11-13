@@ -13,10 +13,10 @@
 
 #include "RecordingStream.h"
 
-#include "lidar_viewer/dev/CygLidarD1.h"
-#include "lidar_viewer/dev/IoStream.h"
-#include "lidar_viewer/dev/Timestamp.h"
-#include "lidar_viewer/dev/TimestampFile.h"
+#include "lidar_viewer/dev/cyglidar/CygLidarD1.h"
+#include "lidar_viewer/dev/io/IoStream.h"
+#include "lidar_viewer/dev/io/Timestamp.h"
+#include "lidar_viewer/dev/io/TimestampFile.h"
 #include "lidar_viewer/geometry/functions/DepthImageToMetricPointCloudWithNormals.h"
 #include "lidar_viewer/geometry/types/CygLidarD1DepthFrame.h"
 #include "lidar_viewer/slam/LidarMapper.h"
@@ -271,18 +271,18 @@ struct ReadCounts
 /// Reads the recording from its start and calls `visit(index, timestamp, depth)` for every distinct frame (after the
 /// stride and up to the maximum number of frames). The same frames get the same indices every time it is called.
 ReadCounts readFrames(const Options& options,
-                      const std::function<void(size_t, dev::Timestamp, const dev::CygLidarD1::DepthImage3D&)>& visit)
+                      const std::function<void(size_t, dev::io::Timestamp, const dev::cyglidar::CygLidarD1::DepthImage3D&)>& visit)
 {
-    dev::IoStream input;
+    dev::io::IoStream input;
     input.createAndOpen<RecordingStream>(options.recording);
-    dev::CygLidarD1 lidar{input};
+    dev::cyglidar::CygLidarD1 lidar{input};
     std::ifstream timestampFile{options.recording + ".ts", std::ios::binary};
-    dev::ReplayTimestamps replay{timestampFile.is_open() ? &timestampFile : nullptr};
+    dev::io::ReplayTimestamps replay{timestampFile.is_open() ? &timestampFile : nullptr};
     lidar.setTimestampSource(std::ref(replay));
 
     ReadCounts counts;
-    dev::CygLidarD1::DepthImage3D previousDepth{};
-    dev::Timestamp lastStamp{};
+    dev::cyglidar::CygLidarD1::DepthImage3D previousDepth{};
+    dev::io::Timestamp lastStamp{};
     size_t distinctSeen = 0;
     for (;;)
     {
@@ -298,9 +298,9 @@ ReadCounts readFrames(const Options& options,
         {
             break;   // the end of the recording
         }
-        dev::CygLidarD1::DepthImage3D depth{};
-        dev::Timestamp stamp{};
-        lidar.use3dDepthImageWithTimestamp([&](const auto& cloud, dev::Timestamp t) { depth = cloud; stamp = t; });
+        dev::cyglidar::CygLidarD1::DepthImage3D depth{};
+        dev::io::Timestamp stamp{};
+        lidar.use3dDepthImageWithTimestamp([&](const auto& cloud, dev::io::Timestamp t) { depth = cloud; stamp = t; });
         if (stamp == lastStamp)
         {
             ++counts.notReceived;
@@ -369,7 +369,7 @@ int main(int argc, char** argv)
                 static_cast<float>(options->depthScale.value_or(defaults.depthScale)),
                 defaults.validColumns,
                 static_cast<float>(options->focalScaleX.value_or(defaults.horizontalFocalScale))};
-        static_assert(geometry::types::CygLidarD1DepthFrame.frameResolution == dev::CygLidarD1::get3dFrameWindow());
+        static_assert(geometry::types::CygLidarD1DepthFrame.frameResolution == dev::cyglidar::CygLidarD1::get3dFrameWindow());
         const auto& m = options->mapper;
         std::cout << "Recording: " << options->recording << "\n"
                   << "Timestamps: " << (recordedTimestamps ? "recorded (" + options->recording + ".ts)"
@@ -392,7 +392,7 @@ int main(int argc, char** argv)
 
         slam::LidarMapper mapper{m};
         std::vector<Row> rows;
-        dev::Timestamp firstStamp{};
+        dev::io::Timestamp firstStamp{};
         double totalTurnDeg = 0.0;   // the signed yaw steps added up
         double previousYaw = 0.0;
         double pathMm = 0.0;
@@ -402,7 +402,7 @@ int main(int argc, char** argv)
         std::vector<geometry::types::Transform3D<double>> acceptedPoses;
         std::vector<slam::Keyframe> keyframes;
 
-        const auto counts = readFrames(*options, [&](const size_t index, const dev::Timestamp stamp, const dev::CygLidarD1::DepthImage3D& depth)
+        const auto counts = readFrames(*options, [&](const size_t index, const dev::io::Timestamp stamp, const dev::cyglidar::CygLidarD1::DepthImage3D& depth)
         {
             if (index == 0)
             {
@@ -482,7 +482,7 @@ int main(int argc, char** argv)
             correctedEnd = corrected.back();
 
             correctedMap.emplace(m.map);
-            readFrames(*options, [&](const size_t index, const dev::Timestamp, const dev::CygLidarD1::DepthImage3D& depth)
+            readFrames(*options, [&](const size_t index, const dev::io::Timestamp, const dev::cyglidar::CygLidarD1::DepthImage3D& depth)
             {
                 const auto found = correctedByFrame.find(index);
                 if (found != correctedByFrame.end())
