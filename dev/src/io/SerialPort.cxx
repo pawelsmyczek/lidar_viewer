@@ -138,7 +138,7 @@ unsigned int SerialPort::read(void *ptr, unsigned int size, const std::chrono::m
     using namespace std::string_literals;
     auto rret = 0;
     auto rretsum = 0u;
-    auto uptr = reinterpret_cast<uint8_t*>(ptr);
+    auto uptr = static_cast<uint8_t*>(ptr);
     do
     {
         if( !pollFor(fd, millis, POLLIN))

@@ -126,22 +126,7 @@ std::size_t CygLidarD1::droppedDepthImages3d() const noexcept
 void CygLidarD1::readAndParse2dFrame()
 {
     std::lock_guard lGuard{rwMutex};
-    auto parsingFunction = [](const auto& returnedFrame, auto& depthImage)
-    {
-        const auto* returnedPayload = returnedFrame.payload();
-        auto frame2dIt = depthImage.begin();
-        auto returnedFrameIt = (returnedPayload->begin())+1;
-        for ( ; frame2dIt != depthImage.end() && returnedFrameIt != returnedPayload->end();
-                ++frame2dIt, ++returnedFrameIt )
-        {
-            const auto firstEl = *returnedFrameIt;
-            const auto secondEl = *(++returnedFrameIt);
-
-            *frame2dIt = firstEl;
-            *frame2dIt |= ((secondEl & 0xfu) << 8u);
-        }
-    };
-    readAndParseFrame( frame2D , parsingFunction, depthImage2d, timestamp2d);
+    readAndParseFrame( frame2D , decode2d, depthImage2d, timestamp2d);
 }
 
 void CygLidarD1::use2dDepthImage(CygLidarD1::DepthImage2DAccessorFunction&& accessor2d) const

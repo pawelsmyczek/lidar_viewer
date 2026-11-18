@@ -11,6 +11,7 @@ namespace lidar_viewer::tests::units
 
 using dev::cyglidar::CygLidarD1;
 using dev::cyglidar::decode3d;
+using dev::cyglidar::decode2d;
 
 namespace
 {
@@ -119,6 +120,97 @@ TEST(DepthImageDecoderTest, OverwritesWholeImage)
     image.fill(0xabcdu);
 
     decode3d(Frame{payload}, image);
+
+    for (const auto pixel : image)
+    {
+        ASSERT_EQ(pixel, 0u);
+    }
+}
+
+// ------------------------------------------------------------------ 2D
+
+namespace
+{
+
+using Payload2D = dev::cyglidar::Frame2D::Payload;
+using Image2D = dev::cyglidar::DepthImage2D;
+using Frame2D = dev::cyglidar::Frame2D;
+
+// the packing written independently: pixel k is the byte 1+2k and the low nibble of the byte 2+2k
+Image2D reference2d(const Payload2D& payload)
+{
+    Image2D image{};
+    for (std::size_t pixel = 0u; pixel < image.size(); ++pixel)
+    {
+        image[pixel] = static_cast<uint16_t>(payload[1u + 2u * pixel] + 256u * (payload[2u + 2u * pixel] & 0xfu));
+    }
+    return image;
+}
+
+} // namespace
+
+TEST(DepthImage2DDecoderTest, FirstPixels)
+{
+    Payload2D payload{};
+    payload[0] = 0xffu;     // the first byte is not a pixel
+    payload[1] = 0xDCu; payload[2] = 0x05u;     // 0x5DC
+    payload[3] = 0xD0u; payload[4] = 0x07u;     // 0x7D0
+
+    Image2D image{};
+    decode2d(Frame2D{payload}, image);
+
+    EXPECT_EQ(image[0], 0x5DCu);
+    EXPECT_EQ(image[1], 0x7D0u);
+    EXPECT_EQ(image[2], 0u);
+}
+
+TEST(DepthImage2DDecoderTest, HighNibbleOfTheSecondByteIsIgnored)
+{
+    Payload2D payload{};
+    payload[1] = 0x34u; payload[2] = 0xF2u;     // 0x234, not 0xF234
+
+    Image2D image{};
+    decode2d(Frame2D{payload}, image);
+
+    EXPECT_EQ(image[0], 0x234u);
+}
+
+TEST(DepthImage2DDecoderTest, LastPixelIsDecodedAndTrailingBytesAreIgnored)
+{
+    Payload2D payload{};
+    const auto last = 1u + 2u * (Image2D{}.size() - 1u);
+    payload[last] = 0xABu; payload[last + 1u] = 0x0Cu;      // 0xCAB
+    payload[payload.size() - 2u] = 0xffu; payload[payload.size() - 1u] = 0xffu;     // after the last pixel
+
+    Image2D image{};
+    decode2d(Frame2D{payload}, image);
+
+    EXPECT_EQ(image.back(), 0xCABu);
+}
+
+TEST(DepthImage2DDecoderTest, WholeImageEqualsTheIndependentReference)
+{
+    Payload2D payload{};
+    uint32_t state = 4242u;
+    for (auto& byte : payload)
+    {
+        state = state * 1664525u + 1013904223u;
+        byte = static_cast<uint8_t>(state >> 24u);
+    }
+
+    Image2D image{};
+    decode2d(Frame2D{payload}, image);
+
+    EXPECT_EQ(image, reference2d(payload));
+}
+
+TEST(DepthImage2DDecoderTest, OverwritesWholeImage)
+{
+    Payload2D payload{};
+    Image2D image;
+    image.fill(0xabcdu);
+
+    decode2d(Frame2D{payload}, image);
 
     for (const auto pixel : image)
     {
