@@ -65,7 +65,7 @@ int main(int argc, char** argv)
     {
         // the position of the sensor and its yaw about the vertical axis
         const double ox = k * stepX, oy = k * stepY, oz = k * stepZ, a = k * yaw;
-        CygLidarD1::Frame3D::Payload payload{};
+        Frame3D::Payload payload{};
         std::array<uint16_t, 160 * 60> depth{};
         for (int y = 0; y < 60; ++y)
         {
@@ -98,7 +98,7 @@ int main(int argc, char** argv)
             payload[o + 1] = static_cast<uint8_t>(((v0 >> 8) & 0xf) | ((v1 & 0xf) << 4));
             payload[o + 2] = static_cast<uint8_t>(v1 >> 4);
         }
-        const CygLidarD1::Frame3D frame{payload};
+        const Frame3D frame{payload};
         for (int r = 0; r < repeat; ++r)
         {
             bin.write(reinterpret_cast<const char*>(frame.raw()), static_cast<std::streamsize>(frame.rawSize()));

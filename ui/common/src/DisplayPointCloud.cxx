@@ -19,7 +19,7 @@ bool displayPointCloud3D(const dev::cyglidar::CygLidarD1* lidar, const geometry:
     using geometry::types::PointCloud3D;
     using geometry::functions::calculateBoundingBoxFromPointCloud;
     using geometry::functions::getDepthImageToPointCloudProcessor;
-    using DepthImage3D = dev::cyglidar::CygLidarD1::DepthImage3D;
+    using DepthImage3D = dev::cyglidar::DepthImage3D;
     if(!lidar)
     {
         return false;
@@ -30,7 +30,7 @@ bool displayPointCloud3D(const dev::cyglidar::CygLidarD1* lidar, const geometry:
     }
 
     constexpr const auto& depthFrameAttributes = geometry::types::CygLidarD1DepthFrame;
-    static_assert(depthFrameAttributes.frameResolution == dev::cyglidar::CygLidarD1::get3dFrameWindow());
+    static_assert(depthFrameAttributes.frameResolution == dev::cyglidar::depthImage3dWindow());
 
     auto conversionFunction = getDepthImageToPointCloudProcessor<DepthImage3D>(depthFrameAttributes, screenRanges);
     PointCloud3D<float> pointCloudV;

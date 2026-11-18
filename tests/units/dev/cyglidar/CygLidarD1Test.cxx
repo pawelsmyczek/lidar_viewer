@@ -30,7 +30,7 @@ TEST(CygLidarD1Test, CygLidarD1DepthImageReadAndUseTestPositiveCase)
     using testing::_;
     using testing::Sequence;
     using testing::Return;
-    Frame < CygLidarD1::FRAME_SIZE_3D > dummyValueExpected{};
+    Frame < dev::cyglidar::FRAME_SIZE_3D > dummyValueExpected{};
     auto sizeOfFrame = dummyValueExpected.size();
     auto header = dummyValueExpected.header();
 
@@ -77,7 +77,7 @@ TEST(CygLidarD1Test, CygLidarD1DepthImageReadAndUseTestPositiveCase)
     IoStream ioStream{std::move(dummyStream)};
     CygLidarD1 lidar{ioStream};
     lidar.readAndParse3dFrame();
-    lidar.use3dDepthImage([](const CygLidarD1::DepthImage3D& ) {});
+    lidar.use3dDepthImage([](const dev::cyglidar::DepthImage3D& ) {});
 }
 
 TEST(CygLidarD1Test, CygLidarD12dFrameReadAndUseTestPositiveCase)
@@ -87,7 +87,7 @@ TEST(CygLidarD1Test, CygLidarD12dFrameReadAndUseTestPositiveCase)
     using testing::_;
     using testing::Sequence;
     using testing::Return;
-    Frame < CygLidarD1::FRAME_SIZE_2D > dummyValueExpected{};
+    Frame < dev::cyglidar::FRAME_SIZE_2D > dummyValueExpected{};
     auto sizeOfFrame = dummyValueExpected.size();
     auto header = dummyValueExpected.header();
 
@@ -134,7 +134,7 @@ TEST(CygLidarD1Test, CygLidarD12dFrameReadAndUseTestPositiveCase)
     IoStream ioStream{std::move(dummyStream)};
     CygLidarD1 lidar{ioStream};
     lidar.readAndParse2dFrame();
-    lidar.use2dDepthImage([](const CygLidarD1::DepthImage2D& ) {});
+    lidar.use2dDepthImage([](const dev::cyglidar::DepthImage2D& ) {});
 }
 
 TEST(CygLidarD1Test, CygLidarD1DepthImageReadTestWrongHeaderCase)
@@ -144,7 +144,7 @@ TEST(CygLidarD1Test, CygLidarD1DepthImageReadTestWrongHeaderCase)
     using testing::_;
     using testing::Sequence;
     using testing::Return;
-    Frame < CygLidarD1::FRAME_SIZE_3D > dummyValueExpected{};
+    Frame < dev::cyglidar::FRAME_SIZE_3D > dummyValueExpected{};
     auto header = dummyValueExpected.header();
 
     auto dummyStream = std::make_unique<IoStreamMock>();

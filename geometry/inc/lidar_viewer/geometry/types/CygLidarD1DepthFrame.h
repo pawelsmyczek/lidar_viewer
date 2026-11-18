@@ -7,7 +7,7 @@ namespace lidar_viewer::geometry::types
 {
 
 /// The 3D depth frame of the CygLidar D1 for everything that converts or displays it: 160 x 60 pixels, depth 50-2000 mm,
-/// the lens model and the two corrections below. The resolution must match dev::cyglidar::CygLidarD1::get3dFrameWindow().
+/// the lens model and the two corrections below. The resolution must match dev::cyglidar::depthImage3dWindow().
 inline constexpr DepthFrameAttributes CygLidarD1DepthFrame{
         {160u, 60u}, {50u, 2000u}, 120.f,
         // fitted to a flat wall 1.5 m away (2.0 x 2.3 m, the sensor facing it): 70 degrees makes the wall flat

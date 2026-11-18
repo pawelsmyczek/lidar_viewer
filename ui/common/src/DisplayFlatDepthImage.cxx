@@ -27,7 +27,7 @@ bool displayFlatDepthImage(const dev::cyglidar::CygLidarD1* lidar, const geometr
     }
 
     constexpr const auto& depthFrameAttributes = geometry::types::CygLidarD1DepthFrame;
-    static_assert(depthFrameAttributes.frameResolution == dev::cyglidar::CygLidarD1::get3dFrameWindow());
+    static_assert(depthFrameAttributes.frameResolution == dev::cyglidar::depthImage3dWindow());
     constexpr geometry::types::UintRange depthRange = depthFrameAttributes.depthRange;
 
     const auto glFullScreenRangeX = screenRanges.fullRangeX();

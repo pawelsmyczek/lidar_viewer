@@ -15,8 +15,9 @@ using dev::cyglidar::decode3d;
 namespace
 {
 
-using Payload = CygLidarD1::Frame3D::Payload;
-using Image = CygLidarD1::DepthImage3D;
+using Payload = dev::cyglidar::Frame3D::Payload;
+using Image = dev::cyglidar::DepthImage3D;
+using Frame = dev::cyglidar::Frame3D;
 
 // the packing written independently, pixel by pixel, from the datasheet: pixel 2k is the byte 3k and the high nibble of 3k+1,
 // pixel 2k+1 is the low nibble of 3k+1 and the byte 3k+2 (all after the first byte of the payload)
@@ -44,7 +45,7 @@ TEST(DepthImageDecoderTest, DatasheetExample)
     payload[3] = 0xD0u;
 
     Image image{};
-    decode3d(payload, image);
+    decode3d(Frame{payload}, image);
 
     EXPECT_EQ(image[0], 0x5DCu);
     EXPECT_EQ(image[1], 0x7D0u);
@@ -56,7 +57,7 @@ TEST(DepthImageDecoderTest, FirstByteOfPayloadIsSkipped)
     Payload payload{};
     Image image{};
     payload[0] = 0xffu;
-    decode3d(payload, image);
+    decode3d(Frame{payload}, image);
     for (const auto pixel : image)
     {
         ASSERT_EQ(pixel, 0u);
@@ -71,7 +72,7 @@ TEST(DepthImageDecoderTest, ExtremeValues)
     payload[7] = 0x00u; payload[8] = 0x0fu; payload[9] = 0x00u;     // 0, 0xf00
 
     Image image{};
-    decode3d(payload, image);
+    decode3d(Frame{payload}, image);
 
     EXPECT_EQ(image[0], 0xfffu);
     EXPECT_EQ(image[1], 0xfffu);
@@ -92,7 +93,7 @@ TEST(DepthImageDecoderTest, WholeImageEqualsTheIndependentReference)
     }
 
     Image image{};
-    decode3d(payload, image);
+    decode3d(Frame{payload}, image);
 
     EXPECT_EQ(image, reference(payload));
 }
@@ -103,32 +104,12 @@ TEST(DepthImageDecoderTest, EveryValueFitsIn12Bits)
     payload.fill(0xffu);
 
     Image image{};
-    decode3d(payload, image);
+    decode3d(Frame{payload}, image);
 
     for (const auto pixel : image)
     {
         ASSERT_EQ(pixel, 0xfffu);
     }
-}
-
-TEST(DepthImageDecoderTest, FrameOverloadUsesThePayloadOfTheFrame)
-{
-    Payload payload{};
-    uint32_t state = 777u;
-    for (auto& byte : payload)
-    {
-        state = state * 1664525u + 1013904223u;
-        byte = static_cast<uint8_t>(state >> 24u);
-    }
-    const CygLidarD1::Frame3D frame{payload};
-
-    Image fromFrame{};
-    Image fromPayload{};
-    decode3d(frame, fromFrame);
-    decode3d(payload, fromPayload);
-
-    EXPECT_EQ(fromFrame, fromPayload);
-    EXPECT_EQ(fromFrame, reference(payload));
 }
 
 TEST(DepthImageDecoderTest, OverwritesWholeImage)
@@ -137,7 +118,7 @@ TEST(DepthImageDecoderTest, OverwritesWholeImage)
     Image image;
     image.fill(0xabcdu);
 
-    decode3d(payload, image);
+    decode3d(Frame{payload}, image);
 
     for (const auto pixel : image)
     {

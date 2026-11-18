@@ -96,18 +96,39 @@ void CygLidarD1::run(Mode mode) const
 void CygLidarD1::readAndParse3dFrame()
 {
     std::lock_guard lGuard{rwMutex};
-    auto parsingFunction = [](auto& depthImage, const auto& returnedPayload )
+    if (!readAndParseFrame(frame3D, decode3d, depthImage3d, timestamp3d))
     {
-        decode3d(*returnedPayload, depthImage);
-    };
-    readAndParseFrame(frame3D, parsingFunction, depthImage3d, timestamp3d);
+        return;
+    }
+    // the producer side of the queue; the latest image above stays as it was for the readers which want only the newest
+    if (auto* slot = depthImages3DRingBuffer.getCurrentWrite(); slot)
+    {
+        slot->image = depthImage3d;
+        slot->timestamp = timestamp3d;
+        depthImages3DRingBuffer.publishWrite();
+    }
+    else
+    {
+        droppedDepthImages3d_.fetch_add(1u, std::memory_order_relaxed);
+    }
+}
+
+std::optional<TimedDepthImage3D> CygLidarD1::popDepthImage3d()
+{
+    return depthImages3DRingBuffer.pop();
+}
+
+std::size_t CygLidarD1::droppedDepthImages3d() const noexcept
+{
+    return droppedDepthImages3d_.load(std::memory_order_relaxed);
 }
 
 void CygLidarD1::readAndParse2dFrame()
 {
     std::lock_guard lGuard{rwMutex};
-    auto parsingFunction = [](auto& depthImage, const auto& returnedPayload )
+    auto parsingFunction = [](const auto& returnedFrame, auto& depthImage)
     {
+        const auto* returnedPayload = returnedFrame.payload();
         auto frame2dIt = depthImage.begin();
         auto returnedFrameIt = (returnedPayload->begin())+1;
         for ( ; frame2dIt != depthImage.end() && returnedFrameIt != returnedPayload->end();

@@ -271,7 +271,7 @@ struct ReadCounts
 /// Reads the recording from its start and calls `visit(index, timestamp, depth)` for every distinct frame (after the
 /// stride and up to the maximum number of frames). The same frames get the same indices every time it is called.
 ReadCounts readFrames(const Options& options,
-                      const std::function<void(size_t, dev::io::Timestamp, const dev::cyglidar::CygLidarD1::DepthImage3D&)>& visit)
+                      const std::function<void(size_t, dev::io::Timestamp, const dev::cyglidar::DepthImage3D&)>& visit)
 {
     dev::io::IoStream input;
     input.createAndOpen<RecordingStream>(options.recording);
@@ -281,7 +281,7 @@ ReadCounts readFrames(const Options& options,
     lidar.setTimestampSource(std::ref(replay));
 
     ReadCounts counts;
-    dev::cyglidar::CygLidarD1::DepthImage3D previousDepth{};
+    dev::cyglidar::DepthImage3D previousDepth{};
     dev::io::Timestamp lastStamp{};
     size_t distinctSeen = 0;
     for (;;)
@@ -298,7 +298,7 @@ ReadCounts readFrames(const Options& options,
         {
             break;   // the end of the recording
         }
-        dev::cyglidar::CygLidarD1::DepthImage3D depth{};
+        dev::cyglidar::DepthImage3D depth{};
         dev::io::Timestamp stamp{};
         lidar.use3dDepthImageWithTimestamp([&](const auto& cloud, dev::io::Timestamp t) { depth = cloud; stamp = t; });
         if (stamp == lastStamp)
@@ -369,7 +369,7 @@ int main(int argc, char** argv)
                 static_cast<float>(options->depthScale.value_or(defaults.depthScale)),
                 defaults.validColumns,
                 static_cast<float>(options->focalScaleX.value_or(defaults.horizontalFocalScale))};
-        static_assert(geometry::types::CygLidarD1DepthFrame.frameResolution == dev::cyglidar::CygLidarD1::get3dFrameWindow());
+        static_assert(geometry::types::CygLidarD1DepthFrame.frameResolution == dev::cyglidar::depthImage3dWindow());
         const auto& m = options->mapper;
         std::cout << "Recording: " << options->recording << "\n"
                   << "Timestamps: " << (recordedTimestamps ? "recorded (" + options->recording + ".ts)"
@@ -402,7 +402,7 @@ int main(int argc, char** argv)
         std::vector<geometry::types::Transform3D<double>> acceptedPoses;
         std::vector<slam::Keyframe> keyframes;
 
-        const auto counts = readFrames(*options, [&](const size_t index, const dev::io::Timestamp stamp, const dev::cyglidar::CygLidarD1::DepthImage3D& depth)
+        const auto counts = readFrames(*options, [&](const size_t index, const dev::io::Timestamp stamp, const dev::cyglidar::DepthImage3D& depth)
         {
             if (index == 0)
             {
@@ -482,7 +482,7 @@ int main(int argc, char** argv)
             correctedEnd = corrected.back();
 
             correctedMap.emplace(m.map);
-            readFrames(*options, [&](const size_t index, const dev::io::Timestamp, const dev::cyglidar::CygLidarD1::DepthImage3D& depth)
+            readFrames(*options, [&](const size_t index, const dev::io::Timestamp, const dev::cyglidar::DepthImage3D& depth)
             {
                 const auto found = correctedByFrame.find(index);
                 if (found != correctedByFrame.end())

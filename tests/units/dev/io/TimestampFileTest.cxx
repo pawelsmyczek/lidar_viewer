@@ -226,7 +226,7 @@ TEST(ReplayTimestampsTest, ReplayedFramesOfTheDeviceCarryTheRecordedTimes)
     FakeLidar fake;
     for (int i = 0; i < 3; ++i)
     {
-        fake.stream->appendFrame(CygLidarD1::Frame3D{});
+        fake.stream->appendFrame(dev::cyglidar::Frame3D{});
     }
     std::istringstream in{recordingOf({10'000'000, 70'000'000, 120'000'000})};
     ReplayTimestamps replay{&in};

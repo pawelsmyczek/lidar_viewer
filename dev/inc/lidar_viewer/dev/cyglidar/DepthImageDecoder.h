@@ -1,11 +1,12 @@
 #ifndef LIDAR_VIEWER_DEPTHIMAGEDECODER_H
 #define LIDAR_VIEWER_DEPTHIMAGEDECODER_H
 
-#include "lidar_viewer/dev/cyglidar/CygLidarFrame.h"
+#include "lidar_viewer/dev/cyglidar/CygLidarD1.h"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <tuple>
 
 namespace lidar_viewer::dev::cyglidar
 {
@@ -16,14 +17,15 @@ namespace lidar_viewer::dev::cyglidar
 /// The first byte of the payload is skipped; the rest holds two 12-bit values in every three bytes, as in the datasheet
 /// (0x5D 0xC7 0xD0 -> 0x5DC, 0x7D0): the first value is the first byte and the high nibble of the second, the second value
 /// is the low nibble of the second byte and the third byte.
-/// @param payload payload of the frame: one byte, then three bytes for every two pixels
-/// @param image   the depth image to fill, row after row, as the sensor sends it
-template <std::size_t PayloadSize, std::size_t Pixels>
-void decode3d(const std::array<uint8_t, PayloadSize>& payload, std::array<uint16_t, Pixels>& image) noexcept
+/// @param frame the 3D frame received from the lidar
+/// @param image the depth image to fill, row after row, as the sensor sends it
+inline void decode3d(const Frame3D& frame, DepthImage3D& image) noexcept
 {
-    static_assert(Pixels % 2u == 0u, "the pixels come in pairs");
-    static_assert(PayloadSize == 1u + Pixels / 2u * 3u, "the payload must hold exactly the pixels of the image");
+    static_assert(std::tuple_size_v<DepthImage3D> % 2u == 0u, "the pixels come in pairs");
+    static_assert(std::tuple_size_v<Frame3D::Payload> == 1u + std::tuple_size_v<DepthImage3D> / 2u * 3u,
+                  "the payload must hold exactly the pixels of the image");
 
+    const auto& payload = *frame.payload();
     auto imageIt = image.begin();
     auto payloadIt = payload.begin() + 1;
     for ( ; imageIt != image.end() && payloadIt != payload.end(); ++imageIt, ++payloadIt )
@@ -36,13 +38,6 @@ void decode3d(const std::array<uint8_t, PayloadSize>& payload, std::array<uint16
         ++imageIt;
         *imageIt = static_cast<uint16_t>(((secondEl & 0xfu) << 8u) | thirdEl);
     }
-}
-
-/// The same for a whole frame.
-template <uint16_t FrameSize, std::size_t Pixels>
-void decode3d(const Frame<FrameSize>& frame, std::array<uint16_t, Pixels>& image) noexcept
-{
-    decode3d(*frame.payload(), image);
 }
 
 } // namespace lidar_viewer::dev::cyglidar

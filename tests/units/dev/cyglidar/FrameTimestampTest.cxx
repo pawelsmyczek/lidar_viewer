@@ -8,6 +8,7 @@
 
 #include <chrono>
 #include <thread>
+#include <vector>
 
 namespace lidar_viewer::tests::units
 {
@@ -19,8 +20,8 @@ using namespace std::chrono_literals;
 namespace
 {
 
-using Frame3D = CygLidarD1::Frame3D;
-using Frame2D = CygLidarD1::Frame2D;
+using Frame3D = dev::cyglidar::Frame3D;
+using Frame2D = dev::cyglidar::Frame2D;
 
 /// a frame as the lidar sends it
 template <typename FrameT>
@@ -145,7 +146,7 @@ TEST(DeviceTimestampTest, ACloudWhichWasNotReadHasTheEpochTimestamp)
     CygLidarD1 lidar{*fake.ioStream};
     bool called = false;
 
-    lidar.use3dDepthImageWithTimestamp([&](const CygLidarD1::DepthImage3D&, Timestamp timestamp)
+    lidar.use3dDepthImageWithTimestamp([&](const dev::cyglidar::DepthImage3D&, Timestamp timestamp)
     {
         called = true;
         EXPECT_EQ(timestamp, Timestamp{});
@@ -335,6 +336,90 @@ TEST(DeviceTimestampTest, EmptyTimedAccessorsAreIgnored)
     EXPECT_NO_THROW(lidar.use2dDepthImageWithTimestamp({}));
     EXPECT_NO_THROW(lidar.use3dFrameWithTimestamp({}));
     EXPECT_NO_THROW(lidar.use2dFrameWithTimestamp({}));
+}
+
+} // namespace lidar_viewer::tests::units
+
+namespace lidar_viewer::tests::units
+{
+
+TEST(DepthImageQueueTest, IsEmptyBeforeAnyFrame)
+{
+    FakeLidar fake;
+    CygLidarD1 lidar{*fake.ioStream};
+
+    EXPECT_FALSE(lidar.popDepthImage3d().has_value());
+    EXPECT_EQ(lidar.droppedDepthImages3d(), 0u);
+}
+
+TEST(DepthImageQueueTest, EveryFrameIsQueuedInOrderWithItsTimestamp)
+{
+    auto fake = lidarSending<Frame3D>(3);
+    CygLidarD1 lidar{*fake.ioStream};
+    std::vector<Timestamp> latest;
+    for (int i = 0; i < 3; ++i)
+    {
+        lidar.readAndParse3dFrame();
+        lidar.use3dDepthImageWithTimestamp([&](const auto&, Timestamp t) { latest.push_back(t); });
+        std::this_thread::sleep_for(1ms);
+    }
+
+    for (const auto expected : latest)
+    {
+        const auto popped = lidar.popDepthImage3d();
+        ASSERT_TRUE(popped.has_value());
+        EXPECT_EQ(popped->timestamp, expected);
+    }
+    EXPECT_FALSE(lidar.popDepthImage3d().has_value());
+}
+
+TEST(DepthImageQueueTest, QueuedImageEqualsTheDecodedLatestImage)
+{
+    Frame3D::Payload payload{};
+    payload[1] = 0x5Du; payload[2] = 0xC7u; payload[3] = 0xD0u;
+    FakeLidar fake;
+    fake.stream->appendFrame(Frame3D{payload});
+    CygLidarD1 lidar{*fake.ioStream};
+
+    lidar.readAndParse3dFrame();
+
+    const auto popped = lidar.popDepthImage3d();
+    ASSERT_TRUE(popped.has_value());
+    EXPECT_EQ(popped->image[0], 0x5DCu);
+    EXPECT_EQ(popped->image[1], 0x7D0u);
+    lidar.use3dDepthImage([&](const auto& latest) { EXPECT_EQ(latest, popped->image); });
+}
+
+TEST(DepthImageQueueTest, ABadFrameIsNotQueued)
+{
+    FakeLidar fake;
+    fake.stream->appendBytes({0x00, 0x01, 0x02});
+    CygLidarD1 lidar{*fake.ioStream};
+
+    lidar.readAndParse3dFrame();
+
+    EXPECT_FALSE(lidar.popDepthImage3d().has_value());
+    EXPECT_EQ(lidar.droppedDepthImages3d(), 0u);
+}
+
+TEST(DepthImageQueueTest, WhenFullNewImagesAreDroppedAndCounted)
+{
+    constexpr size_t capacity = CygLidarD1::DEPTH_MAGES_BUFFER_SIZE - 1u;   // one slot of the ring stays free
+    auto fake = lidarSending<Frame3D>(capacity + 2u);
+    CygLidarD1 lidar{*fake.ioStream};
+
+    for (size_t i = 0; i < capacity + 2u; ++i)
+    {
+        lidar.readAndParse3dFrame();
+    }
+
+    EXPECT_EQ(lidar.droppedDepthImages3d(), 2u);
+    size_t popped = 0u;
+    while (lidar.popDepthImage3d())
+    {
+        ++popped;
+    }
+    EXPECT_EQ(popped, capacity);
 }
 
 } // namespace lidar_viewer::tests::units

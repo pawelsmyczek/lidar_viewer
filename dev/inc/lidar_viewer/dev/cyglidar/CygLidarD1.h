@@ -4,6 +4,7 @@
 #include "lidar_viewer/dev/io/CircularBuffer.h"
 #include "lidar_viewer/dev/io/IoStream.h"
 #include "lidar_viewer/dev/cyglidar/CygLidarFrame.h"
+#include "lidar_viewer/dev/cyglidar/CygLidarTypes.h"
 #include "lidar_viewer/dev/io/Timestamp.h"
 
 #include <atomic>
@@ -12,6 +13,7 @@
 #include <cstdint>
 #include <future>
 #include <mutex>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -25,21 +27,6 @@ using Req3 = lidar_viewer::dev::cyglidar::Frame<3u>;
 class CygLidarD1
 {
 public:
-
-    enum class ErrorCodes3D: uint16_t
-    {
-        LowAmplitude    = 4081u,
-        AdcOverflow     = 4082u,
-        Saturation      = 4083u
-    };
-
-    enum class ErrorCodes2D: uint16_t
-    {
-        LowAmplitude    = 16001u,
-        AdcOverflow     = 16002u,
-        Saturation      = 16003u,
-        BadPixel        = 16004u
-    };
 
     enum class Mode: uint8_t
     {
@@ -88,16 +75,7 @@ public:
         uint8_t sensitivity;
     };
 
-    static constexpr auto FRAME_SIZE_3D = static_cast<unsigned int>( 9600.f * 1.5f ) + 1u;
-    static constexpr auto FRAME_SIZE_2D = 322u + 1u;
     static constexpr auto DEPTH_MAGES_BUFFER_SIZE = 8u;
-
-    using Frame3D = Frame < FRAME_SIZE_3D >;
-    using Frame2D = Frame < FRAME_SIZE_2D >;
-
-    using DepthImage3D = std::array<uint16_t , 160u * 60u>;
-    using DepthImage2D = std::array<uint16_t , 160u>;
-
 
     /// accessor function for 3d point cloud
     using DepthImage3DAccessorFunction = std::function<void( const DepthImage3D&)>;
@@ -146,13 +124,6 @@ public:
     /// stop measurement receival command
     void stop()const;
 
-    const std::array<uint16_t , 160u * 60u>* get3dFrame() const;
-
-    static constexpr std::pair<unsigned int, unsigned int> get3dFrameWindow() noexcept
-    {
-        return { 160u, 60u };
-    }
-
     /// uses the 3D point cloud without modifying it, atomic access
     /// @param accessor3d function to access the 3d structure
     void use3dFrame(Frame3DAccessorFunction&& accessor3d) const;
@@ -199,6 +170,15 @@ public:
     /// Replaces the way frames are timestamped, see TimestampSource; an empty function restores the time of reception.
     void setTimestampSource(TimestampSource source);
 
+    /// Takes the oldest 3D depth image which was not taken yet, together with its timestamp; an empty optional if there is
+    /// none. Every successfully read 3D frame is queued here as well as stored as the latest image (see use3dDepthImage()),
+    /// so a consumer which keeps up sees every frame. It must be called by one consumer thread only (the queue is
+    /// single-consumer). When the queue is full the new images are not queued, see droppedDepthImages3d().
+    [[nodiscard]] std::optional<TimedDepthImage3D> popDepthImage3d();
+
+    /// how many 3D depth images did not fit into the queue of popDepthImage3d() since the start
+    [[nodiscard]] std::size_t droppedDepthImages3d() const noexcept;
+
     void readAndParse3dFrame();
     void readAndParse2dFrame();
 
@@ -215,7 +195,7 @@ public:
 private:
 
     template < typename Frame, typename ParsingFunction, typename TargetDepthImage>
-    void readAndParseFrame( Frame& returnedFrame, ParsingFunction&& parsingFunction, TargetDepthImage& targetDepthImage,
+    bool readAndParseFrame( Frame& returnedFrame, ParsingFunction&& parsingFunction, TargetDepthImage& targetDepthImage,
                             io::Timestamp& targetTimestamp)
     {
         try
@@ -223,40 +203,11 @@ private:
             const auto status = read(ioStream, returnedFrame);
             if(status == io::Status::BAD)
             {
-                return ;
+                return false;
             }
-            const auto returnedPayload = returnedFrame.payload();
-            parsingFunction(targetDepthImage, returnedPayload);
+            parsingFunction(returnedFrame, targetDepthImage);
             targetTimestamp = timestampSource ? timestampSource(returnedFrame.timestamp()) : returnedFrame.timestamp();
-        }
-        catch (std::exception const & e)
-        {
-            using namespace std::string_literals;
-            failureInRead = true;
-            throw std::runtime_error{"Exception in read and parse : \n"s + e.what()};
-        }
-    }
-
-    template < typename Frame, typename ParsingFunction, typename TargetDepthImageRingBuffer>
-    void readAndParseFrameToBuffer( Frame& returnedFrame, ParsingFunction&& parsingFunction, TargetDepthImageRingBuffer& targetDepthImageBuffer,
-                            io::Timestamp& targetTimestamp)
-    {
-        try
-        {
-            const auto status = read(ioStream, returnedFrame);
-            if(status == io::Status::BAD)
-            {
-                return ;
-            }
-            const auto returnedPayload = returnedFrame.payload();
-
-
-            if (auto* depthFramePtr = targetDepthImageBuffer.getCurrentWrite(); depthFramePtr)
-            {
-                parsingFunction(*depthFramePtr, returnedPayload);
-                targetDepthImageBuffer.publishWrite();
-                targetTimestamp = timestampSource ? timestampSource(returnedFrame.timestamp()) : returnedFrame.timestamp();
-            }
+            return true;
         }
         catch (std::exception const & e)
         {
@@ -271,13 +222,13 @@ private:
     Frame < FRAME_SIZE_2D > frame2D{};
     DepthImage3D depthImage3d{};
     DepthImage2D depthImage2d{};
-    mutable io::CircularBuffer<DepthImage3D, DEPTH_MAGES_BUFFER_SIZE> depthImages3DRingBuffer{};
+    io::CircularBuffer<TimedDepthImage3D, DEPTH_MAGES_BUFFER_SIZE> depthImages3DRingBuffer{};
+    std::atomic<std::size_t> droppedDepthImages3d_{0u};
     io::Timestamp timestamp3d{};
     io::Timestamp timestamp2d{};
     TimestampSource timestampSource{};
     std::atomic<bool> failureInRead{false};
     mutable std::mutex rwMutex;
-    mutable std::mutex pcMutex;
 };
 
 } // namespace lidar_viewer::dev::cyglidar

@@ -270,11 +270,11 @@ TEST(FrameWriterTimestampTest, RecordsTheFramesOfARealDeviceWithIncreasingTimest
     std::vector<std::vector<uint8_t>> sent;
     for (uint8_t i = 0; i < 5; ++i)
     {
-        CygLidarD1::Frame3D frame{};
+        dev::cyglidar::Frame3D frame{};
         // the payload type is a std::array, the first payload byte tells the frames apart
         auto payload = *frame.payload();
         payload[1] = static_cast<uint8_t>(i + 1);
-        const CygLidarD1::Frame3D marked{payload};
+        const dev::cyglidar::Frame3D marked{payload};
         fake.stream->appendFrame(marked);
         sent.emplace_back(marked.raw(), marked.raw() + marked.rawSize());
     }
