@@ -7,7 +7,9 @@
 #include <poll.h>
 #include <sys/ioctl.h>
 #include <asm/ioctls.h>
+#include <cerrno>
 #include <cstring>
+#include <string>
 
 #include <chrono>
 #include <stdexcept>
@@ -16,9 +18,9 @@
 namespace
 {
 
+/// @returns true when the descriptor is ready; false on a timeout (silent: an idle sensor is not an error) or on an error
 bool pollFor(int fd, const std::chrono::milliseconds ms, const int16_t pollType) noexcept(true)
 {
-    using namespace std::string_literals;
     const auto count = ms.count();
     pollfd pfd
             {
@@ -26,19 +28,20 @@ bool pollFor(int fd, const std::chrono::milliseconds ms, const int16_t pollType)
                     .events = pollType,
                     .revents{}
             };
-    if(const auto ret = ::poll(&pfd, 1, static_cast<int>(count));
-            !(pfd.revents & pollType))
+    const auto ret = ::poll(&pfd, 1, static_cast<int>(count));
+    if(ret < 0)
     {
-        std::cerr << count << "ms timeout expired on "<< (pollType == POLLIN? "read": "write") << ": revents: " << pfd.revents <<"\n";
+        std::cerr << "::poll for " << (pollType == POLLIN? "read": "write") << " on fd: " << fd << " failed: "
+                  << ::strerror(errno) << "\n";
         return false;
     }
-    else if(ret < 0 || pfd.revents & (POLLHUP | POLLERR))
+    if(pfd.revents & (POLLHUP | POLLERR | POLLNVAL))
     {
-        std::cerr << "::poll for " << (pollType == POLLIN? "read": "write") << " on fd: " << fd << " returned: "
-                  << ret << ", revents: " << pfd.revents << "\n";
+        std::cerr << "::poll for " << (pollType == POLLIN? "read": "write") << " on fd: " << fd << " returned revents: "
+                  << pfd.revents << "\n";
         return false;
     }
-    return true ;
+    return (pfd.revents & pollType) != 0;
 }
 
 }
@@ -67,7 +70,7 @@ int SerialPort::open(const std::string& fileName) const
     if(rret < 0)
     {
         using namespace std::string_literals;
-        throw std::runtime_error("failed to open stream: "s + ::strerror(fd));
+        throw std::runtime_error("failed to open stream "s + fileName + ": " + ::strerror(errno));
     }
     return rret;
 }
@@ -87,18 +90,18 @@ void SerialPort::configure(const unsigned int baudRate) const
         if (const auto ret = ::ioctl (fd, TCGETS, &ttyold);
                 ret < 0 )
         {
-            throw std::runtime_error (__func__ + "::ioctl returned : "s + ::strerror(ret) );
+            throw std::runtime_error (__func__ + "::ioctl returned : "s + ::strerror(errno) );
         }
 
         if(const auto ospeedret = ::cfsetospeed (&ttynew, baudRate);
                 ospeedret < 0)
         {
-            throw std::runtime_error (__func__ + "::cfsetospeed returned : "s + ::strerror(ospeedret) );
+            throw std::runtime_error (__func__ + "::cfsetospeed returned : "s + ::strerror(errno) );
         }
         if(const auto ispeedret = ::cfsetispeed (&ttynew, baudRate);
                 ispeedret < 0)
         {
-            throw std::runtime_error (__func__ + "::cfsetispeed returned : "s + ::strerror(ispeedret) );
+            throw std::runtime_error (__func__ + "::cfsetispeed returned : "s + ::strerror(errno) );
         }
     }
 
@@ -124,7 +127,7 @@ void SerialPort::configure(const unsigned int baudRate) const
     if (const auto ret = ::ioctl (fd, TCSETS, &ttynew);
             ret < 0 )
     {
-        throw std::runtime_error (__func__ + "::ioctl returned : "s + ::strerror(ret) );
+        throw std::runtime_error (__func__ + "::ioctl returned : "s + ::strerror(errno) );
     }
 
 }
@@ -148,7 +151,7 @@ unsigned int SerialPort::read(void *ptr, unsigned int size, const std::chrono::m
         if( rret = static_cast<int>(::read(fd, uptr, size-rretsum));
                 rret <= 0 )
         {
-            throw std::runtime_error("::read returned: "s + ::strerror(rret) );
+            throw std::runtime_error("::read returned: "s + std::to_string(rret) + ": " + ::strerror(errno) );
         }
         rretsum += rret;
     } while ( rretsum < size );
@@ -165,36 +168,35 @@ void SerialPort::write(const void *ptr, unsigned int size, bool ) const noexcept
     if( const auto wret = ::write(fd, ptr, size);
             wret != size )
     {
-        throw std::runtime_error(__func__ + ", ::write returned: "s + ::strerror(static_cast<int>(wret)) );
+        throw std::runtime_error(__func__ + ", ::write returned: "s + std::to_string(wret) + ": " + ::strerror(errno) );
     }
 }
 
 void SerialPort::close() const noexcept
 {
     using namespace std::string_literals;
-    static auto fdClosed = false;
-    if(fdClosed)
+    if(fdClosed.exchange(true))
     {
         return ;
     }
     if(fd < 0)
     {
-        std::cerr <<  "Closing an invalid file descriptor: "s;
+        std::cerr <<  "Closing an invalid file descriptor: "s << fd << "\n";
         return ;
     }
 
-   if (const auto cret = ::close(fd); cret < 0)
+    if (const auto cret = ::close(fd); cret < 0)
     {
-        std::cerr <<  "::close returned: "s << ::strerror(cret);
+        std::cerr <<  "::close returned: "s << ::strerror(errno) << "\n";
         return ;
     }
     std::cout << "Closed fd: " << fd << "\n";
-    fdClosed = !fdClosed;
 }
 
 void SerialPort::setFd(const int _fd)
 {
     fd = _fd;
+    fdClosed.store(false);
 }
 
 void SerialPort::open()

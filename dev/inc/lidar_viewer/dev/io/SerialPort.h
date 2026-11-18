@@ -3,6 +3,7 @@
 
 #include "lidar_viewer/dev/io/IoStreamBase.h"
 
+#include <atomic>
 #include <chrono>
 #include <string>
 
@@ -39,10 +40,11 @@ public:
     /// @param size size of data to write
     void write(const void* ptr, unsigned int size, bool discardOutput = false) const override;
 
-    /// @brief closes stream
+    /// @brief closes the file descriptor, once: later calls (and the destructor) do nothing. It must not be called while
+    /// another thread is still reading or writing: stop and join that thread first.
     void close() const noexcept override;
 
-    /// @brief sets file descriptor
+    /// @brief sets file descriptor, only for the setup, before any other thread uses the port
     /// @param fd file descriptor
     void setFd(const int fd);
 
@@ -54,6 +56,7 @@ public:
 private:
 
     int fd;
+    mutable std::atomic<bool> fdClosed{false};   // per port, not shared with the other ports
 };
 
 } // namespace lidar_viewer::dev::io

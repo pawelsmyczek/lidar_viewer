@@ -39,7 +39,7 @@ unsigned int BinaryFile::read(void *ptr, unsigned int size, const std::chrono::m
     {
         throw std::runtime_error{"BinaryFile::read : reached EOF"};
     }
-    fStream.read(reinterpret_cast<char*>(ptr), size);
+    fStream.read(static_cast<char*>(ptr), size);
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
     return size;
 }
@@ -50,7 +50,7 @@ void BinaryFile::write(const void *ptr, unsigned int size, bool discardOutput) c
     {
         return ;
     }
-    fStream.write(reinterpret_cast<const char*>(ptr), size);
+    fStream.write(static_cast<const char*>(ptr), size);
     fStream.flush();
 }
 
