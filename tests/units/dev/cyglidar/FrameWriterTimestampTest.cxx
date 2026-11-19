@@ -1,4 +1,5 @@
 #include "../FakeLidarStream.h"
+#include "../MemoryFile.h"
 
 #include "lidar_viewer/dev/cyglidar/CygLidarD1.h"
 #include "lidar_viewer/dev/cyglidar/FrameWriter.h"
@@ -12,7 +13,6 @@
 #include <chrono>
 #include <future>
 #include <mutex>
-#include <sstream>
 #include <type_traits>
 #include <vector>
 
@@ -115,10 +115,10 @@ struct Recording
         ioStream = std::make_unique<IoStream>(std::move(recording));
     }
 
-    std::vector<std::int64_t> timestamps(const std::string& file) const
+    std::vector<std::int64_t> timestamps(const std::vector<std::uint8_t>& file) const
     {
-        std::istringstream in{file};
-        TimestampReader reader{in};
+        MemoryFile in{file};
+        TimestampReader reader{*in.ioStream};
         std::vector<std::int64_t> result;
         while (const auto timestamp = reader.next())
         {
@@ -136,9 +136,9 @@ struct Recording
 TEST(FrameWriterTimestampTest, EveryFrameIsWrittenOnceWithItsTimestamp)
 {
     Recording recording;
-    std::ostringstream sidecar;
+    MemoryFile sidecar;
     ScriptedProvider provider{{100, 100, 100, 200, 200, 300, 300, 300}};
-    FrameWriter<ScriptedProvider> writer{provider, *recording.ioStream, sidecar};
+    FrameWriter<ScriptedProvider> writer{provider, *recording.ioStream, *sidecar.ioStream};
 
     writer.start();
     ASSERT_TRUE(provider.waitForTheScript());
@@ -149,23 +149,23 @@ TEST(FrameWriterTimestampTest, EveryFrameIsWrittenOnceWithItsTimestamp)
     EXPECT_EQ(frames[0], (std::vector<uint8_t>{1, 0xAA}));
     EXPECT_EQ(frames[1], (std::vector<uint8_t>{2, 0xAA}));
     EXPECT_EQ(frames[2], (std::vector<uint8_t>{3, 0xAA}));
-    EXPECT_EQ(recording.timestamps(sidecar.str()), (std::vector<std::int64_t>{100, 200, 300}));
+    EXPECT_EQ(recording.timestamps(sidecar.bytes()), (std::vector<std::int64_t>{100, 200, 300}));
 }
 
 TEST(FrameWriterTimestampTest, ARecordedTimestampFileDrivesTheReplay)
 {
     Recording recording;
-    std::ostringstream sidecar;
+    MemoryFile sidecar;
     ScriptedProvider provider{{1'000'000'000, 1'040'000'000, 1'090'000'000}};
     {
-        FrameWriter<ScriptedProvider> writer{provider, *recording.ioStream, sidecar};
+        FrameWriter<ScriptedProvider> writer{provider, *recording.ioStream, *sidecar.ioStream};
         writer.start();
         ASSERT_TRUE(provider.waitForTheScript());
         writer.stop();
     }
 
-    std::istringstream recorded{sidecar.str()};
-    ReplayTimestamps replay{&recorded};
+    MemoryFile recorded{sidecar.bytes()};
+    ReplayTimestamps replay{*recorded.ioStream};
 
     EXPECT_TRUE(replay.hasRecordedTimestamps());
     EXPECT_EQ(toNanoseconds(replay(fromNanoseconds(0))), 1'000'000'000);
@@ -176,44 +176,44 @@ TEST(FrameWriterTimestampTest, ARecordedTimestampFileDrivesTheReplay)
 TEST(FrameWriterTimestampTest, TheTimestampFileHasAsManyRecordsAsTheFrameFileHasFrames)
 {
     Recording recording;
-    std::ostringstream sidecar;
+    MemoryFile sidecar;
     ScriptedProvider provider{{100, 200, 200, 300, 400, 400}};
-    FrameWriter<ScriptedProvider> writer{provider, *recording.ioStream, sidecar};
+    FrameWriter<ScriptedProvider> writer{provider, *recording.ioStream, *sidecar.ioStream};
 
     writer.start();
     ASSERT_TRUE(provider.waitForTheScript());
     writer.stop();
 
-    EXPECT_EQ(recording.stream->written().size(), recording.timestamps(sidecar.str()).size());
+    EXPECT_EQ(recording.stream->written().size(), recording.timestamps(sidecar.bytes()).size());
     EXPECT_EQ(recording.stream->written().size(), 4u);
 }
 
 TEST(FrameWriterTimestampTest, FramesWhichWereNeverReceivedAreNotWritten)
 {
     Recording recording;
-    std::ostringstream sidecar;
+    MemoryFile sidecar;
     ScriptedProvider provider{{0, 0, 0}};   // the epoch timestamp: no frame has arrived yet
-    FrameWriter<ScriptedProvider> writer{provider, *recording.ioStream, sidecar};
+    FrameWriter<ScriptedProvider> writer{provider, *recording.ioStream, *sidecar.ioStream};
 
     writer.start();
     ASSERT_TRUE(provider.waitForTheScript());
     writer.stop();
 
     EXPECT_TRUE(recording.stream->written().empty());
-    EXPECT_TRUE(recording.timestamps(sidecar.str()).empty());
+    EXPECT_TRUE(recording.timestamps(sidecar.bytes()).empty());
 }
 
 TEST(FrameWriterTimestampTest, TheHeaderOfTheTimestampFileIsWrittenAtOnce)
 {
     Recording recording;
-    std::ostringstream sidecar;
+    MemoryFile sidecar;
     ScriptedProvider provider{{100}};
 
-    FrameWriter<ScriptedProvider> writer{provider, *recording.ioStream, sidecar};
+    FrameWriter<ScriptedProvider> writer{provider, *recording.ioStream, *sidecar.ioStream};
 
-    EXPECT_EQ(sidecar.str().size(), 8u);
-    std::istringstream in{sidecar.str()};
-    EXPECT_TRUE(TimestampReader{in}.valid());
+    EXPECT_EQ(sidecar.bytes().size(), 8u);
+    MemoryFile in{sidecar.bytes()};
+    EXPECT_TRUE(TimestampReader{*in.ioStream}.valid());
 }
 
 TEST(FrameWriterTimestampTest, WithoutATimestampFileTheOldBehaviourIsKept)
@@ -233,8 +233,8 @@ TEST(FrameWriterTimestampTest, WithoutATimestampFileTheOldBehaviourIsKept)
 
 TEST(FrameWriterTimestampTest, ATimestampFileNeedsAProviderWhichKnowsTheTimes)
 {
-    static_assert(std::is_constructible_v<FrameWriter<ScriptedProvider>, const ScriptedProvider&, IoStream&, std::ostream&>);
-    static_assert(!std::is_constructible_v<FrameWriter<PlainProvider>, const PlainProvider&, IoStream&, std::ostream&>);
+    static_assert(std::is_constructible_v<FrameWriter<ScriptedProvider>, const ScriptedProvider&, IoStream&, IoStream&>);
+    static_assert(!std::is_constructible_v<FrameWriter<PlainProvider>, const PlainProvider&, IoStream&, IoStream&>);
     static_assert(std::is_constructible_v<FrameWriter<PlainProvider>, const PlainProvider&, IoStream&>);
     static_assert(detail::TimestampedFrameProvider<CygLidarD1>);
     static_assert(!detail::TimestampedFrameProvider<PlainProvider>);
@@ -252,9 +252,9 @@ TEST(FrameWriterTimestampTest, AFailureOfTheProviderDoesNotEscapeFromTheWriter)
         void use3dFrame(const std::function<void(const SimpleFrame&)>) const {}
     };
     Recording recording;
-    std::ostringstream sidecar;
+    MemoryFile sidecar;
     ThrowingProvider provider;
-    FrameWriter<ThrowingProvider> writer{provider, *recording.ioStream, sidecar};
+    FrameWriter<ThrowingProvider> writer{provider, *recording.ioStream, *sidecar.ioStream};
 
     EXPECT_NO_THROW({
         writer.start();
@@ -287,8 +287,8 @@ TEST(FrameWriterTimestampTest, RecordsTheFramesOfARealDeviceWithIncreasingTimest
     };
     CygLidarD1 lidar{*fake.ioStream};
     Recording recording;
-    std::ostringstream sidecar;
-    FrameWriter<CygLidarD1> writer{lidar, *recording.ioStream, sidecar};
+    MemoryFile sidecar;
+    FrameWriter<CygLidarD1> writer{lidar, *recording.ioStream, *sidecar.ioStream};
     DepthImageReader<CygLidarD1> reader{lidar};
 
     writer.start();
@@ -298,7 +298,7 @@ TEST(FrameWriterTimestampTest, RecordsTheFramesOfARealDeviceWithIncreasingTimest
     writer.stop();
 
     const auto frames = recording.stream->written();
-    const auto stamps = recording.timestamps(sidecar.str());
+    const auto stamps = recording.timestamps(sidecar.bytes());
     ASSERT_GE(frames.size(), 1u);
     EXPECT_LE(frames.size(), 5u);
     EXPECT_EQ(stamps.size(), frames.size()) << "one timestamp per frame";

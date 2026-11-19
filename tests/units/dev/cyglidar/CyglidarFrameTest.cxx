@@ -2,6 +2,7 @@
 #include "lidar_viewer/dev/io/BinaryFile.h"
 
 #include <array>
+#include <type_traits>
 #include <gtest/gtest.h>
 
 
@@ -104,6 +105,24 @@ TEST(CygLidarFrameTest, CygLidarFrameReadWriteTest)
     }
 
     ::system(("rm " + dummyBinaryFile).c_str());
+}
+
+TEST(CygLidarFrameTest, AFrameCanBeAssigned)
+{
+    using namespace lidar_viewer::dev::cyglidar;
+    static_assert(std::is_copy_assignable_v<Frame<4u>>);
+    Frame<4u> source{{0x02, 0x01, 0x03, 0x07}};
+    source.setTimestamp(lidar_viewer::dev::io::fromNanoseconds(99));
+    Frame<4u> target{};
+
+    target = source;
+
+    EXPECT_EQ(*target.payload(), *source.payload());
+    EXPECT_EQ(target.timestamp(), source.timestamp());
+    for(auto i = 0u; i < source.rawSize(); ++i)
+    {
+        ASSERT_EQ(target.raw()[i], source.raw()[i]);
+    }
 }
 
 } // namespace lidar_viewer::tests::units

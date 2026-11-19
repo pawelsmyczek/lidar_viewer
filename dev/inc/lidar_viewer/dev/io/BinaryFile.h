@@ -23,16 +23,22 @@ public:
     /// @param fileName path of the file; the directory must exist
     /// @param mode see OpenMode
     /// @throws std::runtime_error when the file cannot be opened (or created)
+    /// the pause of a read of a replayed recording, so frames do not fly by (cut down by the timeout of the read)
+    static constexpr std::chrono::milliseconds PacingDelay{20};
+
     explicit BinaryFile(const std::string& fileName, OpenMode mode = OpenMode::Existing);
     ~BinaryFile() noexcept override = default;
 
     /// @brief tries to  an i/o stream
     void open() override;
 
-    /// @brief tries to read data from binary file up until a certain timeout expires
+    /// @brief reads data from the binary file. The data is always there, so the timeout is only an upper limit of the pause
+    ///        which paces a replayed recording like a lidar (PacingDelay): a read with a timeout of 0 does not wait at all.
     /// @param ptr pointer to data to read from
     /// @param size size of data to read
-    /// @param millis timeout
+    /// @param millis the longest the read may wait
+    /// @returns the number of bytes actually read: less than size when the file ends (0 at its end). Reading again after the
+    ///          end was reached throws std::runtime_error.
     unsigned int read(void* ptr, unsigned int size, const std::chrono::milliseconds millis = std::chrono::milliseconds::max()) const noexcept(false) override;
 
     /// @brief write data to binary file when available

@@ -12,6 +12,7 @@ add_executable(${NAME}
         dev/cyglidar/CyglidarFrameTest.cxx
         dev/cyglidar/DepthImageDecoderTest.cxx
         dev/cyglidar/CygLidarD1ReadTest.cxx
+        dev/cyglidar/SinksTest.cxx
         dev/io/IoStreamTest.cxx
         dev/io/SerialPortTest.cxx
         dev/cyglidar/DepthImageReaderTest.cxx

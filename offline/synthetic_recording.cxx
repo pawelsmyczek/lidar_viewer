@@ -8,6 +8,7 @@
 // degrees, a depth noise of 2 mm).
 
 #include "lidar_viewer/dev/cyglidar/CygLidarD1.h"
+#include "lidar_viewer/dev/io/BinaryFile.h"
 #include "lidar_viewer/dev/io/TimestampFile.h"
 
 #include <array>
@@ -49,10 +50,19 @@ int main(int argc, char** argv)
     const long long periodNs = (argc > 8 ? std::atoll(argv[8]) : 33) * 1'000'000LL;
 
     std::ofstream bin{out, std::ios::binary};
-    std::ofstream timestamps{out + ".ts", std::ios::binary};
-    if (!bin.is_open() || !timestamps.is_open())
+    if (!bin.is_open())
     {
         std::cerr << "Unable to open " << out << " for writing\n";
+        return EXIT_FAILURE;
+    }
+    IoStream timestamps;
+    try
+    {
+        timestamps.createAndOpen<BinaryFile>(out + ".ts", BinaryFile::OpenMode::Truncate);
+    }
+    catch (const std::exception& e)
+    {
+        std::cerr << e.what() << "\n";
         return EXIT_FAILURE;
     }
     TimestampWriter timestampWriter{timestamps};

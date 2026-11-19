@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -80,6 +81,64 @@ TEST(BinaryFileTest, TestBinaryFileReadEof)
     // shall throw
     ASSERT_THROW(binaryFile.read(&dummyArray, sizeof(dummyArray), {}), std::runtime_error);
     ::system(("rm " + dummyBinaryFile).c_str());
+}
+
+TEST(BinaryFileTest, ReadReturnsTheNumberOfBytesReallyRead)
+{
+    const auto fileName = "short_read.bin"s;
+    std::filesystem::remove(fileName);
+    std::ofstream{fileName, std::ios::binary} << "abc";
+    {
+        lidar_viewer::dev::io::BinaryFile binaryFile{fileName, lidar_viewer::dev::io::BinaryFile::OpenMode::ReadOnly};
+        std::array<char, 8> buffer{};
+
+        EXPECT_EQ(binaryFile.read(buffer.data(), 2, {}), 2u);     // whole
+        EXPECT_EQ(binaryFile.read(buffer.data(), 8, {}), 1u);     // cut short by the end of the file
+        EXPECT_EQ(buffer[0], 'c');
+        EXPECT_THROW(binaryFile.read(buffer.data(), 8, {}), std::runtime_error);   // after the end was reached
+    }
+    std::filesystem::remove(fileName);
+}
+
+TEST(BinaryFileTest, ReadAtTheEndOfTheFileReturnsZero)
+{
+    const auto fileName = "empty_read.bin"s;
+    std::filesystem::remove(fileName);
+    std::ofstream{fileName, std::ios::binary};
+    {
+        lidar_viewer::dev::io::BinaryFile binaryFile{fileName, lidar_viewer::dev::io::BinaryFile::OpenMode::ReadOnly};
+        char byte{};
+
+        EXPECT_EQ(binaryFile.read(&byte, 1, {}), 0u);
+    }
+    std::filesystem::remove(fileName);
+}
+
+TEST(BinaryFileTest, TheTimeoutOfTheReadLimitsThePacingDelay)
+{
+    using lidar_viewer::dev::io::BinaryFile;
+    using std::chrono::milliseconds;
+    const auto fileName = "delay.bin"s;
+    std::filesystem::remove(fileName);
+    std::ofstream{fileName, std::ios::binary} << std::string(200, 'x');
+    {
+        BinaryFile file{fileName, BinaryFile::OpenMode::ReadOnly};
+        char byte{};
+        const auto timeRead = [&](milliseconds timeout)
+        {
+            const auto start = std::chrono::steady_clock::now();
+            file.read(&byte, 1, timeout);
+            return std::chrono::steady_clock::now() - start;
+        };
+
+        EXPECT_LT(timeRead(milliseconds{0}), milliseconds{10});            // no waiting asked for
+        EXPECT_GE(timeRead(milliseconds{1000}), BinaryFile::PacingDelay);  // paced like a lidar
+        EXPECT_GE(timeRead(milliseconds::max()), BinaryFile::PacingDelay); // the default timeout
+        const auto limited = timeRead(milliseconds{3});
+        EXPECT_GE(limited, milliseconds{3});
+        EXPECT_LT(limited, BinaryFile::PacingDelay);                       // cut down by the timeout
+    }
+    std::filesystem::remove(fileName);
 }
 
 namespace

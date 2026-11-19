@@ -7,7 +7,6 @@
 
 #include <atomic>
 #include <optional>
-#include <ostream>
 #include <thread>
 
 namespace lidar_viewer::dev::cyglidar
@@ -40,7 +39,7 @@ public:
     /// @param lidar reference to lidar, it must provide use3dFrameWithTimestamp()
     /// @param ioStream reference to ioStream the frames are written to
     /// @param timestamps stream of the timestamp file, see TimestampWriter; must outlive the writer
-    FrameWriter(const FrameProvider& lidar, io::IoStream& ioStream, std::ostream& timestamps)
+    FrameWriter(const FrameProvider& lidar, io::IoStream& ioStream, io::IoStream& timestamps)
         requires detail::TimestampedFrameProvider<FrameProvider>;
 
     ~FrameWriter() noexcept;
@@ -77,7 +76,7 @@ FrameWriter<FrameProvider>::FrameWriter(const FrameProvider& _lidar, io::IoStrea
 { }
 
 template <class FrameProvider>
-FrameWriter<FrameProvider>::FrameWriter(const FrameProvider& _lidar, io::IoStream& _ioStream, std::ostream& timestamps)
+FrameWriter<FrameProvider>::FrameWriter(const FrameProvider& _lidar, io::IoStream& _ioStream, io::IoStream& timestamps)
     requires detail::TimestampedFrameProvider<FrameProvider>
         : lidar{_lidar}
         , ioStream{_ioStream}

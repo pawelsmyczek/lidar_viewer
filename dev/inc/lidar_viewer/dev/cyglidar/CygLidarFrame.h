@@ -91,7 +91,7 @@ private:
     {
         struct Repr
         {
-            const Header header_ {0x5au, 0x77u, 0xffu};
+            Header header_ {0x5au, 0x77u, 0xffu};   // not const: a const member would delete the assignment of Frame
             decltype(s) length_{s};
             Payload payload_{};
             uint8_t checksum_{};

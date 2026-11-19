@@ -1,15 +1,15 @@
 #ifndef LIDAR_VIEWER_TIMESTAMPFILE_H
 #define LIDAR_VIEWER_TIMESTAMPFILE_H
 
+#include "lidar_viewer/dev/io/IoStream.h"
 #include "lidar_viewer/dev/io/Timestamp.h"
 
 #include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <istream>
+#include <algorithm>
 #include <optional>
-#include <ostream>
 
 namespace lidar_viewer::dev::io
 {
@@ -26,24 +26,51 @@ inline constexpr std::size_t RecordSize = 8;
 
 } // namespace timestamp_file
 
-/// Writes the timestamps of a recording: the header when created, then one record per write(), flushed at once.
+namespace timestamp_file
+{
+
+/// the little endian bytes of the lowest `bytes` bytes of `value`
+inline void putLittleEndian(std::uint8_t* destination, std::uint64_t value, const std::size_t bytes)
+{
+    for (std::size_t i = 0; i < bytes; ++i)
+    {
+        destination[i] = static_cast<std::uint8_t>((value >> (8 * i)) & 0xffu);
+    }
+}
+
+inline std::uint64_t getLittleEndian(const std::uint8_t* source, const std::size_t bytes)
+{
+    std::uint64_t value = 0;
+    for (std::size_t i = 0; i < bytes; ++i)
+    {
+        value |= static_cast<std::uint64_t>(source[i]) << (8 * i);
+    }
+    return value;
+}
+
+} // namespace timestamp_file
+
+/// Writes the timestamps of a recording: the header when created, then one record per write(). Every piece is a single
+/// write() to the stream, which is expected to put it away at once (as BinaryFile does).
 class TimestampWriter
 {
 public:
     /// writes the header to `out`, which must outlive the writer
-    explicit TimestampWriter(std::ostream& out)
-        : stream{&out}
+    explicit TimestampWriter(IoStream& out)
+        : stream{out}
     {
-        out.write(timestamp_file::Magic.data(), static_cast<std::streamsize>(timestamp_file::Magic.size()));
-        writeLittleEndian(timestamp_file::Version, 4);
-        out.flush();
+        std::array<std::uint8_t, timestamp_file::HeaderSize> header{};
+        std::copy(timestamp_file::Magic.begin(), timestamp_file::Magic.end(), header.begin());
+        timestamp_file::putLittleEndian(header.data() + timestamp_file::Magic.size(), timestamp_file::Version, 4);
+        stream.write(header.data(), static_cast<unsigned int>(header.size()));
     }
 
     /// appends the timestamp of the next frame
     void write(const Timestamp timestamp)
     {
-        writeLittleEndian(static_cast<std::uint64_t>(toNanoseconds(timestamp)), timestamp_file::RecordSize);
-        stream->flush();
+        std::array<std::uint8_t, timestamp_file::RecordSize> record{};
+        timestamp_file::putLittleEndian(record.data(), static_cast<std::uint64_t>(toNanoseconds(timestamp)), record.size());
+        stream.write(record.data(), static_cast<unsigned int>(record.size()));
         ++written;
     }
 
@@ -54,30 +81,24 @@ public:
     }
 
 private:
-    void writeLittleEndian(std::uint64_t value, const std::size_t bytes)
-    {
-        for (std::size_t i = 0; i < bytes; ++i)
-        {
-            stream->put(static_cast<char>((value >> (8 * i)) & 0xffu));
-        }
-    }
-
-    std::ostream* stream;
+    IoStream& stream;
     std::size_t written{0};
 };
 
-/// Reads the timestamps of a recording written by TimestampWriter.
+/// Reads the timestamps of a recording written by TimestampWriter. A read which returns fewer bytes than asked for is the end
+/// of the file: after it the stream is not read again.
 class TimestampReader
 {
 public:
     /// reads the header from `in`, which must outlive the reader
-    explicit TimestampReader(std::istream& in)
-        : stream{&in}
+    explicit TimestampReader(IoStream& in)
+        : stream{in}
     {
-        std::array<char, 4> magic{};
-        in.read(magic.data(), static_cast<std::streamsize>(magic.size()));
-        const auto version = readLittleEndian(4);
-        headerValid = in.good() && magic == timestamp_file::Magic && version == timestamp_file::Version;
+        std::array<std::uint8_t, timestamp_file::HeaderSize> header{};
+        headerValid = readAll(header)
+                && std::equal(timestamp_file::Magic.begin(), timestamp_file::Magic.end(), header.begin())
+                && timestamp_file::getLittleEndian(header.data() + timestamp_file::Magic.size(), 4) == timestamp_file::Version;
+        ended = !headerValid;
     }
 
     /// true when the stream starts with a header of a supported version
@@ -89,23 +110,17 @@ public:
     /// The timestamp of the next frame, or nothing when there are no more records, the last is cut short or the header is invalid.
     std::optional<Timestamp> next()
     {
-        if (!headerValid)
+        if (ended)
         {
             return std::nullopt;
         }
-        std::array<char, timestamp_file::RecordSize> bytes{};
-        stream->read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-        if (stream->gcount() != static_cast<std::streamsize>(bytes.size()))
+        std::array<std::uint8_t, timestamp_file::RecordSize> record{};
+        if (!readAll(record))
         {
             return std::nullopt;
-        }
-        std::uint64_t value = 0;
-        for (std::size_t i = 0; i < bytes.size(); ++i)
-        {
-            value |= static_cast<std::uint64_t>(static_cast<unsigned char>(bytes[i])) << (8 * i);
         }
         ++readCount;
-        return fromNanoseconds(static_cast<std::int64_t>(value));
+        return fromNanoseconds(static_cast<std::int64_t>(timestamp_file::getLittleEndian(record.data(), record.size())));
     }
 
     /// number of timestamps read so far
@@ -115,23 +130,22 @@ public:
     }
 
 private:
-    std::uint64_t readLittleEndian(const std::size_t bytes)
+    /// fills the whole buffer or marks the end of the file
+    template <std::size_t N>
+    bool readAll(std::array<std::uint8_t, N>& buffer)
     {
-        std::uint64_t value = 0;
-        for (std::size_t i = 0; i < bytes; ++i)
+        // the file is data at hand: nothing to wait for
+        if (stream.read(buffer.data(), static_cast<unsigned int>(N), std::chrono::milliseconds{0}) != N)
         {
-            const int c = stream->get();
-            if (c == std::istream::traits_type::eof())
-            {
-                return 0;
-            }
-            value |= static_cast<std::uint64_t>(static_cast<unsigned char>(c)) << (8 * i);
+            ended = true;
+            return false;
         }
-        return value;
+        return true;
     }
 
-    std::istream* stream;
+    IoStream& stream;
     bool headerValid{false};
+    bool ended{false};
     std::size_t readCount{0};
 };
 
@@ -140,17 +154,19 @@ private:
 class ReplayTimestamps
 {
 public:
-    /// @param recorded the timestamp file, or nullptr when there is none; must outlive this object
+    /// no timestamp file: every frame is spaced by the period from the first one
     /// @param fallbackPeriod spacing of the frames which have no recorded timestamp (an assumption)
-    explicit ReplayTimestamps(std::istream* recorded = nullptr,
-                              const std::chrono::nanoseconds fallbackPeriod = std::chrono::milliseconds{100})
+    explicit ReplayTimestamps(const std::chrono::nanoseconds fallbackPeriod = std::chrono::milliseconds{100})
         : period{fallbackPeriod}
-    {
-        if (recorded != nullptr)
-        {
-            reader.emplace(*recorded);
-        }
-    }
+    {}
+
+    /// @param recorded the timestamp file; must outlive this object
+    /// @param fallbackPeriod spacing of the frames which have no recorded timestamp (an assumption)
+    explicit ReplayTimestamps(IoStream& recorded,
+                              const std::chrono::nanoseconds fallbackPeriod = std::chrono::milliseconds{100})
+        : reader{std::in_place, recorded}
+        , period{fallbackPeriod}
+    {}
 
     /// the timestamp of the next frame; `received` is the time at which it was read
     Timestamp operator ()(const Timestamp received)

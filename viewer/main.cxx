@@ -17,7 +17,8 @@
 #include "lidar_viewer/ui/display/DisplayFlatDepthImage.h"
 #include "lidar_viewer/ui/display/DisplayStatistics.h"
 
-#include <fstream>
+#include <chrono>
+#include <filesystem>
 #include <iostream>
 #include <functional>
 #include <optional>
@@ -225,13 +226,20 @@ int main(int argc, char** argv)
 
         // A replayed file says nothing about when its frames were measured: give them the recorded
         // times (the sidecar of the recording, "<file>.ts") or, without it, a fixed spacing.
-        std::ifstream replayTimestampFile;
+        IoStream replayTimestampFile;
         std::optional<ReplayTimestamps> replayTimestamps;
         if(deviceName.empty())
         {
             const auto timestampFileName = inputFileName + ".ts";
-            replayTimestampFile.open(timestampFileName, std::ios::binary);
-            replayTimestamps.emplace(replayTimestampFile.is_open() ? &replayTimestampFile : nullptr);
+            if(std::filesystem::exists(timestampFileName))
+            {
+                replayTimestampFile.createAndOpen<BinaryFile>(timestampFileName, BinaryFile::OpenMode::ReadOnly);
+                replayTimestamps.emplace(replayTimestampFile);
+            }
+            else
+            {
+                replayTimestamps.emplace();
+            }
             if(replayTimestamps->hasRecordedTimestamps())
             {
                 std::cout << "Using recorded timestamps from: " << timestampFileName << "\n";
@@ -248,7 +256,7 @@ int main(int argc, char** argv)
         depthImageReader.start(mode);
 
         // frames go to the output file, their timestamps to "<output file>.ts"
-        std::ofstream timestampOutput;
+        IoStream timestampOutput;
         std::optional<FrameWriter<CygLidarD1>> frameWriter;
         if(!outputFileName.empty())
         {
@@ -256,11 +264,7 @@ int main(int argc, char** argv)
             // so the end of an older, longer recording would remain otherwise)
             output.createAndOpen<BinaryFile>(outputFileName, BinaryFile::OpenMode::Truncate);
             const auto timestampFileName = outputFileName + ".ts";
-            timestampOutput.open(timestampFileName, std::ios::binary | std::ios::trunc);
-            if(!timestampOutput.is_open())
-            {
-                throw std::runtime_error{"Unable to open file : " + timestampFileName};
-            }
+            timestampOutput.createAndOpen<BinaryFile>(timestampFileName, BinaryFile::OpenMode::Truncate);
             frameWriter.emplace(lidar, output, timestampOutput);
             frameWriter->start();
         }

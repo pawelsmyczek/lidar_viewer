@@ -12,6 +12,7 @@
 // x to the right, y up and z forward, in metres; a positive yaw is a turn to the right (about the y axis).
 
 #include "RecordingStream.h"
+#include "TimestampSidecar.h"
 
 #include "lidar_viewer/dev/cyglidar/CygLidarD1.h"
 #include "lidar_viewer/dev/io/IoStream.h"
@@ -276,8 +277,8 @@ ReadCounts readFrames(const Options& options,
     dev::io::IoStream input;
     input.createAndOpen<RecordingStream>(options.recording);
     dev::cyglidar::CygLidarD1 lidar{input};
-    std::ifstream timestampFile{options.recording + ".ts", std::ios::binary};
-    dev::io::ReplayTimestamps replay{timestampFile.is_open() ? &timestampFile : nullptr};
+    offline::TimestampSidecar timestampFile{options.recording};
+    auto replay = timestampFile.replayTimestamps();
     lidar.setTimestampSource(std::ref(replay));
 
     ReadCounts counts;

@@ -1,4 +1,5 @@
 #include "lidar_viewer/dev/io/BinaryFile.h"
+#include <algorithm>
 #include <iostream>
 #include <thread>
 
@@ -33,15 +34,19 @@ BinaryFile::BinaryFile(const std::string &fileName, OpenMode mode)
 void BinaryFile::open()
 { /*NOOP*/ }
 
-unsigned int BinaryFile::read(void *ptr, unsigned int size, const std::chrono::milliseconds ) const noexcept(false)
+unsigned int BinaryFile::read(void *ptr, unsigned int size, const std::chrono::milliseconds millis) const noexcept(false)
 {
     if(fStream.eof())
     {
         throw std::runtime_error{"BinaryFile::read : reached EOF"};
     }
     fStream.read(static_cast<char*>(ptr), size);
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    return size;
+    const auto bytesRead = static_cast<unsigned int>(fStream.gcount());
+    if(const auto pause = std::min(PacingDelay, millis); pause.count() > 0)
+    {
+        std::this_thread::sleep_for(pause);
+    }
+    return bytesRead;
 }
 
 void BinaryFile::write(const void *ptr, unsigned int size, bool discardOutput) const

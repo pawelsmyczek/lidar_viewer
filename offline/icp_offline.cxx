@@ -11,6 +11,7 @@
 #include "lidar_viewer/dev/cyglidar/CygLidarD1.h"
 #include "lidar_viewer/dev/io/IoStream.h"
 #include "RecordingStream.h"
+#include "TimestampSidecar.h"
 #include "lidar_viewer/dev/io/Timestamp.h"
 #include "lidar_viewer/dev/io/TimestampFile.h"
 #include "lidar_viewer/geometry/functions/DepthImageToMetricPointCloudWithNormals.h"
@@ -200,8 +201,8 @@ int main(int argc, char** argv)
         input.createAndOpen<RecordingStream>(options->recording);
         dev::cyglidar::CygLidarD1 lidar{input};
 
-        std::ifstream timestampFile{options->recording + ".ts", std::ios::binary};
-        dev::io::ReplayTimestamps replay{timestampFile.is_open() ? &timestampFile : nullptr};
+        offline::TimestampSidecar timestampFile{options->recording};
+        auto replay = timestampFile.replayTimestamps();
         lidar.setTimestampSource(std::ref(replay));
 
         const auto& attributes = geometry::types::CygLidarD1DepthFrame;   // the same as in the viewer

@@ -6,6 +6,7 @@
 // 160 x 60 depth values in millimetres (uint16, row-major), as the sensor delivered them.
 
 #include "RecordingStream.h"
+#include "TimestampSidecar.h"
 
 #include "lidar_viewer/dev/cyglidar/CygLidarD1.h"
 #include "lidar_viewer/dev/io/IoStream.h"
@@ -30,8 +31,8 @@ int main(int argc, char** argv)
     dev::io::IoStream input;
     input.createAndOpen<offline::RecordingStream>(recording);
     dev::cyglidar::CygLidarD1 lidar{input};
-    std::ifstream timestampFile{recording + ".ts", std::ios::binary};
-    dev::io::ReplayTimestamps replay{timestampFile.is_open() ? &timestampFile : nullptr};
+    offline::TimestampSidecar timestampFile{recording};
+    auto replay = timestampFile.replayTimestamps();
     lidar.setTimestampSource(std::ref(replay));
     std::ofstream out{argv[2], std::ios::binary};
 

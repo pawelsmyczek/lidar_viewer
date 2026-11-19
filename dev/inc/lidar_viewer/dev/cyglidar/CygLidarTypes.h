@@ -59,6 +59,13 @@ struct TimedDepthImage2D
     io::Timestamp timestamp{};
 };
 
+/// a raw 3D frame with the timestamp it was given, as it is written to a recording
+struct RecordedFrame3D
+{
+    Frame3D frame{};
+    io::Timestamp timestamp{};
+};
+
 /// A frame as received together with the depth image decoded from it; the frame carries the time of reception.
 struct DecodedFrame3D
 {
