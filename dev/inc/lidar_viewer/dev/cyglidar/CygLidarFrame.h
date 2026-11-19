@@ -27,12 +27,9 @@ public:
     using Header = std::array<uint8_t, 3>;
 
     explicit constexpr Frame(Payload p_)
-      : data{.repr{.payload_{p_}, .checksum_{checksum()}}},
-        status_{io::Status::OK} {}
+      : data{.repr{.payload_{p_}, .checksum_{checksum()}}} {}
 
-    explicit Frame(io::Status stat) : data{}, status_{stat} {}
-
-    constexpr Frame() noexcept : data{}, status_{io::Status::OK}
+    constexpr Frame() noexcept : data{}
     {}
 
     /// @returns pointer to the first element of the payload
@@ -46,10 +43,6 @@ public:
     /// @returns raw data size
     [[nodiscard]] auto rawSize() const noexcept
     { return data.raw.size(); }
-
-    /// @returns frame status
-    [[nodiscard]] io::Status status() const noexcept
-    { return status_; }
 
     /// @returns pointer to the first element of a raw frame data
     [[nodiscard]] const uint8_t* raw() const noexcept
@@ -105,7 +98,6 @@ private:
         } __attribute__((packed)) repr{};
         std::array<uint8_t, sizeof(Repr)> raw;
     } data;
-    io::Status status_;
     io::Timestamp timestamp_{};
 };
 
@@ -115,7 +107,8 @@ template < class RespFrame > static inline
 io::StatusOr<RespFrame> read(io::IoStream& ioStream)
 {
     using namespace std::chrono_literals;
-    RespFrame respFrame;
+    io::StatusOr<RespFrame> result;
+    RespFrame& respFrame = result.value();
     const auto expectedFrameHeader = respFrame.header();
     auto rawResponse = const_cast<uint8_t*>(respFrame.raw());
     typename std::remove_const<decltype(expectedFrameHeader)>::type retHeader{};
@@ -125,7 +118,8 @@ io::StatusOr<RespFrame> read(io::IoStream& ioStream)
         if (ioStream.read(&retHeader[0], expectedFrameHeader.size(), 130ms);
                 retHeader != expectedFrameHeader)
         {
-            return io::Status::BAD;
+            result.setError(io::Status::BAD);
+            return result;
         }
         respFrame.setTimestamp(io::Clock::now());   // the header has arrived: the frame is on its way
 
@@ -140,12 +134,13 @@ io::StatusOr<RespFrame> read(io::IoStream& ioStream)
             std::cerr << __func__ << ": " << readBytesInc
                         << " != " << sizeof(returnedSize) << " || "
                             << returnedSize <<" != " << respFrame.size() <<"\n";
-            return io::Status::BAD;
+            result.setError(io::Status::BAD);
+            return result;
         }
 
         rawResponse += readBytesInc;
         ioStream.read(rawResponse, returnedSize + 1, 6ms);
-        return respFrame;
+        return result;
     }
     catch (const std::exception& e)
     {

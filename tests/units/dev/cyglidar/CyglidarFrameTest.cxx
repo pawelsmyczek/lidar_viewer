@@ -25,10 +25,6 @@ TEST(CygLidarFrameTest, CygLidarCorrectFrameTest)
             ASSERT_EQ(pload[i], expected[i+5]);
         }
     }
-    // test status()
-    {
-        ASSERT_EQ(testCorrectFrame.status(), Status::OK);
-    }
     // test raw()
     {
         auto pload = testCorrectFrame.raw();

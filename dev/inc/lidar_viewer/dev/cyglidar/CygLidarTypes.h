@@ -59,6 +59,20 @@ struct TimedDepthImage2D
     io::Timestamp timestamp{};
 };
 
+/// A frame as received together with the depth image decoded from it; the frame carries the time of reception.
+struct DecodedFrame3D
+{
+    Frame3D frame{};
+    DepthImage3D image{};
+};
+
+/// the same for the 2D frame
+struct DecodedFrame2D
+{
+    Frame2D frame{};
+    DepthImage2D image{};
+};
+
 /// width and height of the 3D depth image
 inline constexpr std::pair<unsigned int, unsigned int> depthImage3dWindow() noexcept
 {

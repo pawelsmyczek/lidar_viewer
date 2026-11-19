@@ -3,6 +3,7 @@
 
 #include "lidar_viewer/dev/io/CircularBuffer.h"
 #include "lidar_viewer/dev/io/IoStream.h"
+#include "lidar_viewer/dev/io/StatusOr.h"
 #include "lidar_viewer/dev/cyglidar/CygLidarFrame.h"
 #include "lidar_viewer/dev/cyglidar/CygLidarTypes.h"
 #include "lidar_viewer/dev/io/Timestamp.h"
@@ -178,6 +179,15 @@ public:
 
     /// how many 3D depth images did not fit into the queue of popDepthImage3d() since the start
     [[nodiscard]] std::size_t droppedDepthImages3d() const noexcept;
+
+    /// Reads one 3D frame and decodes it; it stores nothing and takes no lock. The result is built in place (see
+    /// io::StatusOr), so the frame and the image are not copied on their way out.
+    /// @return the frame (with its time of reception) and its image; an error status if no valid frame was received
+    /// @throws std::runtime_error when the stream fails
+    [[nodiscard]] io::StatusOr<DecodedFrame3D> read3d();
+
+    /// the same for the 2D frame
+    [[nodiscard]] io::StatusOr<DecodedFrame2D> read2d();
 
     void readAndParse3dFrame();
     void readAndParse2dFrame();

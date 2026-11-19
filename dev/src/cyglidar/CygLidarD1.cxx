@@ -24,8 +24,22 @@ enum RequestTypes
     BaudRate = 0x12u
 };
 
-
+/// reads a frame into the result and decodes it, all in the storage of the result
+template < class Decoded, class Decode >
+lidar_viewer::dev::io::StatusOr<Decoded> readAndDecode(lidar_viewer::dev::io::IoStream& ioStream, Decode decode)
+{
+    lidar_viewer::dev::io::StatusOr<Decoded> result;
+    auto& decoded = result.value();
+    if (lidar_viewer::dev::cyglidar::read(ioStream, decoded.frame) == lidar_viewer::dev::io::Status::BAD)
+    {
+        result.setError(lidar_viewer::dev::io::Status::BAD);
+        return result;
+    }
+    decode(decoded.frame, decoded.image);
+    return result;
 }
+
+} // namespace
 
 namespace lidar_viewer::dev::cyglidar
 {
@@ -91,6 +105,16 @@ void CygLidarD1::configure(const Config cfg) const
 void CygLidarD1::run(Mode mode) const
 {
     write(Req2( {static_cast<uint8_t>(mode), 0x00u} ), ioStream);
+}
+
+io::StatusOr<DecodedFrame3D> CygLidarD1::read3d()
+{
+    return readAndDecode<DecodedFrame3D>(ioStream, decode3d);
+}
+
+io::StatusOr<DecodedFrame2D> CygLidarD1::read2d()
+{
+    return readAndDecode<DecodedFrame2D>(ioStream, decode2d);
 }
 
 void CygLidarD1::readAndParse3dFrame()
