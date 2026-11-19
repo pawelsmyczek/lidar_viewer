@@ -270,13 +270,13 @@ TEST(ReplayTimestampsTest, ReplayedFramesOfTheDeviceCarryTheRecordedTimes)
     MemoryFile in{asBytes(recordingOf({10'000'000, 70'000'000, 120'000'000}))};
     ReplayTimestamps replay{*in.ioStream};
     CygLidarD1 lidar{*fake.ioStream};
-    lidar.setTimestampSource(std::ref(replay));
     std::vector<std::int64_t> seen;
 
     for (int i = 0; i < 3; ++i)
     {
-        lidar.readAndParse3dFrame();
-        lidar.use3dDepthImageWithTimestamp([&](const auto&, Timestamp t) { seen.push_back(toNanoseconds(t)); });
+        const auto decoded = lidar.read3d();
+        ASSERT_TRUE(decoded.ok());
+        seen.push_back(toNanoseconds(replay(decoded.value().frame.timestamp())));
     }
 
     EXPECT_EQ(seen, (std::vector<std::int64_t>{10'000'000, 70'000'000, 120'000'000}));

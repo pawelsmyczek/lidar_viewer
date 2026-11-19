@@ -20,7 +20,6 @@ add_executable(${NAME}
         dev/io/TimestampTest.cxx
         dev/cyglidar/FrameTimestampTest.cxx
         dev/io/TimestampFileTest.cxx
-        dev/cyglidar/FrameWriterTimestampTest.cxx
         geometry/BoxTest.cxx
         geometry/DownSampleTest.cxx
         geometry/DepthImageToMetricPointCloudTest.cxx

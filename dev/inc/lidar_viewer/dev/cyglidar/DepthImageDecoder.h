@@ -1,7 +1,7 @@
 #ifndef LIDAR_VIEWER_DEPTHIMAGEDECODER_H
 #define LIDAR_VIEWER_DEPTHIMAGEDECODER_H
 
-#include "lidar_viewer/dev/cyglidar/CygLidarD1.h"
+#include "lidar_viewer/dev/cyglidar/CygLidarTypes.h"
 
 #include <array>
 #include <cstddef>

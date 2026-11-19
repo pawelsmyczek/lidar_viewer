@@ -279,11 +279,9 @@ ReadCounts readFrames(const Options& options,
     dev::cyglidar::CygLidarD1 lidar{input};
     offline::TimestampSidecar timestampFile{options.recording};
     auto replay = timestampFile.replayTimestamps();
-    lidar.setTimestampSource(std::ref(replay));
 
     ReadCounts counts;
     dev::cyglidar::DepthImage3D previousDepth{};
-    dev::io::Timestamp lastStamp{};
     size_t distinctSeen = 0;
     for (;;)
     {
@@ -291,23 +289,22 @@ ReadCounts readFrames(const Options& options,
         {
             break;
         }
+        dev::io::StatusOr<dev::cyglidar::DecodedFrame3D> decoded;
         try
         {
-            lidar.readAndParse3dFrame();
+            decoded = lidar.read3d();
         }
         catch (const std::exception&)
         {
             break;   // the end of the recording
         }
-        dev::cyglidar::DepthImage3D depth{};
-        dev::io::Timestamp stamp{};
-        lidar.use3dDepthImageWithTimestamp([&](const auto& cloud, dev::io::Timestamp t) { depth = cloud; stamp = t; });
-        if (stamp == lastStamp)
+        if (!decoded.ok())
         {
             ++counts.notReceived;
             continue;
         }
-        lastStamp = stamp;
+        const auto& depth = decoded.value().image;
+        const auto stamp = replay(decoded.value().frame.timestamp());
         if (counts.frames > 0 && depth == previousDepth)
         {
             ++counts.duplicates;

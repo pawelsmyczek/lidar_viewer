@@ -5,11 +5,15 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
+#include <thread>
+
 namespace lidar_viewer::tests::units
 {
 
 using namespace lidar_viewer::dev::io;
 using namespace lidar_viewer::dev::cyglidar;
+using namespace std::chrono_literals;
 
 TEST(CygLidarD1ReadTest, Read3dReturnsTheFrameAndItsDecodedImage)
 {
@@ -46,6 +50,50 @@ TEST(CygLidarD1ReadTest, Read2dReturnsTheFrameAndItsDecodedImage)
 
     ASSERT_TRUE(result.ok());
     EXPECT_EQ(result.value().image[0], 0x234u);
+}
+
+TEST(CygLidarD1ReadTest, TheTimestampOfAFrameIsTheTimeItsHeaderArrived)
+{
+    FakeLidar fake;
+    fake.stream->appendFrame(Frame3D{});
+    fake.stream->appendFrame(Frame2D{});
+    Timestamp afterTheHeader{};
+    fake.stream->hook = [&](size_t index)
+    {
+        if (index == 1)   // the read of the length of the 3D frame: the header is in
+        {
+            afterTheHeader = Clock::now();
+        }
+        if (index == 2)   // the payload of the 3D frame: a slow transfer
+        {
+            std::this_thread::sleep_for(20ms);
+        }
+    };
+    CygLidarD1 lidar{*fake.ioStream};
+
+    const auto result3d = lidar.read3d();
+    const auto endOfTheTransfer = Clock::now();
+    const auto result2d = lidar.read2d();
+
+    ASSERT_TRUE(result3d.ok());
+    ASSERT_TRUE(result2d.ok());
+    EXPECT_LE(result3d.value().frame.timestamp(), afterTheHeader);
+    EXPECT_LT(result3d.value().frame.timestamp(), endOfTheTransfer - 15ms) << "not the end of the transfer";
+    EXPECT_GE(result2d.value().frame.timestamp(), endOfTheTransfer);
+}
+
+TEST(CygLidarD1ReadTest, AFrameWhichIsNotReceivedHasNoTimestampToReport)
+{
+    FakeLidar fake;
+    fake.stream->appendBytes({0x00, 0x01, 0x02});
+    fake.stream->appendFrame(Frame3D{});
+    CygLidarD1 lidar{*fake.ioStream};
+
+    EXPECT_FALSE(lidar.read3d().ok());
+    const auto good = lidar.read3d();
+
+    ASSERT_TRUE(good.ok());
+    EXPECT_NE(good.value().frame.timestamp(), Timestamp{});
 }
 
 TEST(CygLidarD1ReadTest, GarbageInsteadOfAHeaderIsAnError)

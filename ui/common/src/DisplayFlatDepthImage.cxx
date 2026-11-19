@@ -11,17 +11,13 @@ namespace lidar_viewer::ui
 using MapGlFloat3 = std::array<float, 3>;
 using MapGlUByte3 = std::array<uint8_t , 3>;
 
-bool displayFlatDepthImage(const dev::cyglidar::CygLidarD1* lidar, const geometry::types::ScreenRanges& screenRanges,
+bool displayFlatDepthImage(const dev::cyglidar::LatestImage3D* latestImage, const geometry::types::ScreenRanges& screenRanges,
                            const lidar_viewer::ui::drawing::DrawPointColorByteArr& drawPoint)
 {
     using geometry::functions::valueToRGBByte;
     using geometry::functions::mapValue;
 
-    if(!lidar)
-    {
-        return false;
-    }
-    if(lidar->failedToRead())
+    if(!latestImage)
     {
         return false;
     }
@@ -53,7 +49,7 @@ bool displayFlatDepthImage(const dev::cyglidar::CygLidarD1* lidar, const geometr
     constexpr auto rScalar = ( ( depthRange.second / 2u ) - 1u ) * 255u;
     constexpr auto bScalar = ( ( depthRange.first ) - 1u ) * 255u;
 
-    lidar->use3dDepthImage([&](const auto& pointCloud)
+    latestImage->use([&](const auto& pointCloud, dev::io::Timestamp)
     {
     for ( auto y = 0u; y < depthFrameAttributes.frameResolution.second; ++y )
     {

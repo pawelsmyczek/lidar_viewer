@@ -33,20 +33,19 @@ int main(int argc, char** argv)
     dev::cyglidar::CygLidarD1 lidar{input};
     offline::TimestampSidecar timestampFile{recording};
     auto replay = timestampFile.replayTimestamps();
-    lidar.setTimestampSource(std::ref(replay));
     std::ofstream out{argv[2], std::ios::binary};
 
     dev::cyglidar::DepthImage3D previous{};
-    dev::io::Timestamp lastStamp{}, firstStamp{};
+    dev::io::Timestamp firstStamp{};
     size_t frames = 0;
     for (;;)
     {
-        try { lidar.readAndParse3dFrame(); } catch (const std::exception&) { break; }
-        dev::cyglidar::DepthImage3D depth{};
-        dev::io::Timestamp stamp{};
-        lidar.use3dDepthImageWithTimestamp([&](const auto& cloud, dev::io::Timestamp t) { depth = cloud; stamp = t; });
-        if (stamp == lastStamp || (frames > 0 && depth == previous)) { continue; }
-        lastStamp = stamp;
+        dev::io::StatusOr<dev::cyglidar::DecodedFrame3D> decoded;
+        try { decoded = lidar.read3d(); } catch (const std::exception&) { break; }
+        if (!decoded.ok()) { continue; }
+        const auto& depth = decoded.value().image;
+        const auto stamp = replay(decoded.value().frame.timestamp());
+        if (frames > 0 && depth == previous) { continue; }
         previous = depth;
         if (frames == 0) { firstStamp = stamp; }
         const double seconds = std::chrono::duration<double>(stamp - firstStamp).count();

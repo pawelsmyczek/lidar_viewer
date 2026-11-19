@@ -18,7 +18,7 @@ using MapGlFloat3 = std::array<float , 3>;
 template <typename CoordType>
 using Box3D = lidar_viewer::geometry::types::Box<lidar_viewer::linalg::Point3D<CoordType>>;
 
-bool displayOctreeFromPointCloud(const dev::cyglidar::CygLidarD1* lidar, const geometry::types::ScreenRanges& screenRanges
+bool displayOctreeFromPointCloud(const dev::cyglidar::LatestImage3D* latestImage, const geometry::types::ScreenRanges& screenRanges
                                                                 , lidar_viewer::ui::drawing::DrawCubeColorFloatArr drawCube
                                                                 , lidar_viewer::ui::drawing::DrawPointColorFloatArr drawPoint)
 {
@@ -28,11 +28,7 @@ bool displayOctreeFromPointCloud(const dev::cyglidar::CygLidarD1* lidar, const g
     using geometry::functions::calculateBoundingBoxFromPointCloud;
     using geometry::functions::getDepthImageToPointCloudProcessor;
     using DepthImage3D = dev::cyglidar::DepthImage3D;
-    if(!lidar)
-    {
-        return false;
-    }
-    if(lidar->failedToRead())
+    if(!latestImage)
     {
         return false;
     }
@@ -42,7 +38,7 @@ bool displayOctreeFromPointCloud(const dev::cyglidar::CygLidarD1* lidar, const g
 
     auto conversionFunction = getDepthImageToPointCloudProcessor<DepthImage3D>(depthFrameAttributes, screenRanges);
     PointCloud3D<float> pointCloudV;
-    lidar->use3dDepthImageWithArgs(conversionFunction, pointCloudV);
+    latestImage->use([&](const auto& image, dev::io::Timestamp) { conversionFunction(image, pointCloudV); });
 
     const auto pcDownSampled = downSample(pointCloudV, 0.13);
 

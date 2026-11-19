@@ -1,6 +1,7 @@
 #include "lidar_viewer/dev/io/SerialPort.h"
 #include "lidar_viewer/dev/cyglidar/CygLidarD1.h"
 #include "lidar_viewer/dev/cyglidar/FrameWriter.h"
+#include "lidar_viewer/dev/cyglidar/sinks/Sinks.h"
 #include "lidar_viewer/dev/cyglidar/DepthImageReader.h"
 #include "lidar_viewer/dev/io/TimestampFile.h"
 #include "lidar_viewer/geometry/types/CygLidarD1DepthFrame.h"
@@ -21,6 +22,7 @@
 #include <filesystem>
 #include <iostream>
 #include <functional>
+#include <memory>
 #include <optional>
 
 #include <unistd.h>
@@ -249,15 +251,18 @@ int main(int argc, char** argv)
                 std::cout << "No usable timestamp file (" << timestampFileName
                           << "), frames are spaced by an assumed 100 ms\n";
             }
-            lidar.setTimestampSource(std::ref(*replayTimestamps));
         }
-        std::cout << "Starting to read point clouds\n";
-        DepthImageReader depthImageReader{lidar};
-        depthImageReader.start(mode);
 
-        // frames go to the output file, their timestamps to "<output file>.ts"
+        // frames go to the output file, their timestamps to "<output file>.ts"; the recording is the work of a thread of its
+        // own, fed by a queue which is one more sink of the reader, and exists only when the output file is given
         IoStream timestampOutput;
-        std::optional<FrameWriter<CygLidarD1>> frameWriter;
+        std::unique_ptr<FrameQueue3D> frameQueue;   // on the heap, it holds a few frames
+        std::unique_ptr<FrameWriter> frameWriter;
+        LatestImage3D latestImage3d;
+        LatestImage2D latestImage2d;
+        DepthImageReader<CygLidarD1>::Sinks sinks;
+        sinks.sinks3d.push_back(&latestImage3d);
+        sinks.sinks2d.push_back(&latestImage2d);
         if(!outputFileName.empty())
         {
             // a new recording: created when missing, emptied when it exists (the writer starts at the beginning,
@@ -265,7 +270,21 @@ int main(int argc, char** argv)
             output.createAndOpen<BinaryFile>(outputFileName, BinaryFile::OpenMode::Truncate);
             const auto timestampFileName = outputFileName + ".ts";
             timestampOutput.createAndOpen<BinaryFile>(timestampFileName, BinaryFile::OpenMode::Truncate);
-            frameWriter.emplace(lidar, output, timestampOutput);
+            frameQueue = std::make_unique<FrameQueue3D>();
+            frameWriter = std::make_unique<FrameWriter>(*frameQueue, output, timestampOutput);
+            sinks.sinks3d.push_back(frameQueue.get());
+        }
+
+        std::cout << "Starting to read point clouds\n";
+        DepthImageReader<CygLidarD1>::TimestampSource timestampSource;   // empty: the time of reception
+        if(replayTimestamps)
+        {
+            timestampSource = std::ref(*replayTimestamps);
+        }
+        DepthImageReader<CygLidarD1> depthImageReader{lidar, std::move(sinks), std::move(timestampSource)};
+        depthImageReader.start(mode);
+        if(frameWriter)
+        {
             frameWriter->start();
         }
 
@@ -279,7 +298,13 @@ int main(int argc, char** argv)
             input.close();
             if(frameWriter)
             {
+                // after the reader: it writes what is still queued and ends
                 frameWriter->stop();
+                if(frameQueue->dropped() > 0 || frameWriter->failed())
+                {
+                    std::cerr << "Recording: " << frameWriter->written() << " frames written, "
+                              << frameQueue->dropped() << " dropped" << (frameWriter->failed() ? ", the writing failed" : "") << "\n";
+                }
             }
         };
 
@@ -289,15 +314,15 @@ int main(int argc, char** argv)
                 lidar_viewer::geometry::types::CygLidarD1DepthFrame.depthRange};
 
         DisplayManagerGl displayManagerGl{viewer, std::chrono::milliseconds{16}};
-        displayManagerGl.registerDisplayFunction(DisplayManagerBase::ViewType::Flat, displayFlatDepthImage, &lidar
+        displayManagerGl.registerDisplayFunction(DisplayManagerBase::ViewType::Flat, displayFlatDepthImage, &latestImage3d
                         , std::cref(screenRange)
                         , drawing::drawPointByteColored<float>);
-        displayManagerGl.registerDisplayFunction(DisplayManagerBase::ViewType::PointCloud, displayPointCloud3D, &lidar
+        displayManagerGl.registerDisplayFunction(DisplayManagerBase::ViewType::PointCloud, displayPointCloud3D, &latestImage3d
                         , std::cref(screenRange)
                         , drawing::drawPoint<float>);
         displayManagerGl.registerDisplayFunction(DisplayManagerBase::ViewType::Octree,
                          display::displayOctreeFromPointCloud,
-                         &lidar, std::cref(screenRange), drawing::drawCube<float>, drawing::drawPoint<float>);
+                         &latestImage3d, std::cref(screenRange), drawing::drawCube<float>, drawing::drawPoint<float>);
         displayManagerGl.registerDisplayFunction(DisplayManagerBase::ViewType::Statistics, display::displayStatistics,
                          drawing::drawStdStringFloatPos, getScreenParameters);
 

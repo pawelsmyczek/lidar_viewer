@@ -203,7 +203,6 @@ int main(int argc, char** argv)
 
         offline::TimestampSidecar timestampFile{options->recording};
         auto replay = timestampFile.replayTimestamps();
-        lidar.setTimestampSource(std::ref(replay));
 
         const auto& attributes = geometry::types::CygLidarD1DepthFrame;   // the same as in the viewer
         static_assert(geometry::types::CygLidarD1DepthFrame.frameResolution == dev::cyglidar::depthImage3dWindow());
@@ -224,7 +223,6 @@ int main(int argc, char** argv)
         slam::LidarOdometry odometry{p};
         std::vector<Row> rows;
         dev::cyglidar::DepthImage3D previousDepth{};
-        dev::io::Timestamp lastStamp{};
         size_t frames = 0;
         size_t duplicates = 0;
         size_t notReceived = 0;
@@ -238,23 +236,22 @@ int main(int argc, char** argv)
             {
                 break;
             }
+            dev::io::StatusOr<dev::cyglidar::DecodedFrame3D> decoded;
             try
             {
-                lidar.readAndParse3dFrame();
+                decoded = lidar.read3d();
             }
             catch (const std::exception&)
             {
                 break;   // the end of the recording
             }
-            dev::cyglidar::DepthImage3D depth{};
-            dev::io::Timestamp stamp{};
-            lidar.use3dDepthImageWithTimestamp([&](const auto& cloud, dev::io::Timestamp t) { depth = cloud; stamp = t; });
-            if (stamp == lastStamp)
+            if (!decoded.ok())
             {
                 ++notReceived;   // a frame with a wrong header: nothing new was parsed
                 continue;
             }
-            lastStamp = stamp;
+            const auto& depth = decoded.value().image;
+            const auto stamp = replay(decoded.value().frame.timestamp());
             if (frames > 0 && depth == previousDepth)
             {
                 ++duplicates;    // the same frame written twice (older recordings repeat the latest frame)

@@ -3,75 +3,274 @@
 #include <gtest/gtest.h>
 #include <gmock/gmock.h>
 
+#include <atomic>
+#include <chrono>
+#include <mutex>
+#include <thread>
+#include <vector>
+
 namespace lidar_viewer::tests::units
 {
-// Mock class for DepthImageProvider
-class MockDepthImageProvider {
-public:
-    enum class Mode { Mode2D, Mode3D };
 
-    MOCK_METHOD(void, readAndParse3dFrame, (), ());
-    MOCK_METHOD(void, readAndParse2dFrame, (), ());
+using namespace lidar_viewer::dev::cyglidar;
+using lidar_viewer::dev::io::Status;
+using lidar_viewer::dev::io::StatusOr;
+using lidar_viewer::dev::io::Timestamp;
+using lidar_viewer::dev::io::fromNanoseconds;
+using lidar_viewer::dev::io::toNanoseconds;
+using namespace std::chrono_literals;
+
+namespace
+{
+
+/// the lidar of the reader: what read3d() and read2d() return is set by the test
+class MockDepthImageProvider
+{
+public:
+    enum class Mode { Mode2D, Mode3D, Dual };
+
+    MOCK_METHOD(StatusOr<DecodedFrame3D>, read3d, (), ());
+    MOCK_METHOD(StatusOr<DecodedFrame2D>, read2d, (), ());
 };
 
-struct DepthImageReaderTest
-        : public ::testing::Test
+DecodedFrame3D decoded3d(const uint16_t pixel, const std::int64_t receivedNs)
 {
-    DepthImageReaderTest()
-    : mockLidar{}
-    , reader{mockLidar}
-    {}
+    DecodedFrame3D decoded;
+    decoded.image.fill(pixel);
+    decoded.frame.setTimestamp(fromNanoseconds(receivedNs));
+    return decoded;
+}
 
-    ~DepthImageReaderTest()
+/// remembers what it was given
+template < class Sink >
+class RecordingSink final : public Sink
+{
+public:
+    using Image = typename Sink::Image;
+    using Frame = typename Sink::Frame;
+
+    struct Seen
     {
-        reader.stop();
+        uint16_t pixel;
+        std::int64_t timestamp;
+        std::int64_t frameTimestamp;
+    };
+
+    void consume(const Frame& frame, const Image& image, Timestamp timestamp) override
+    {
+        std::lock_guard lock{mutex};
+        seen_.push_back({image.front(), toNanoseconds(timestamp), toNanoseconds(frame.timestamp())});
     }
 
-protected:
-    MockDepthImageProvider mockLidar;
-    dev::cyglidar::DepthImageReader<MockDepthImageProvider> reader;
+    std::vector<Seen> seen() const
+    {
+        std::lock_guard lock{mutex};
+        return seen_;
+    }
+
+    bool waitFor(const std::size_t count) const
+    {
+        const auto until = std::chrono::steady_clock::now() + 3s;
+        while (std::chrono::steady_clock::now() < until)
+        {
+            if (seen().size() >= count)
+            {
+                return true;
+            }
+            std::this_thread::sleep_for(1ms);
+        }
+        return false;
+    }
+
+private:
+    mutable std::mutex mutex;
+    std::vector<Seen> seen_;
 };
 
-// Test: Ensures DepthImageReader starts correctly in 3D mode
-TEST_F(DepthImageReaderTest, StartsAndCalls3DFrameParsing)
-{
-    EXPECT_CALL(mockLidar, readAndParse3dFrame())
-    .Times(testing::AtLeast(1));
+using Reader = DepthImageReader<MockDepthImageProvider>;
+using Mode = MockDepthImageProvider::Mode;
+using ::testing::_;
+using ::testing::AtLeast;
+using ::testing::DoAll;
+using ::testing::Invoke;
+using ::testing::Return;
 
-    reader.start(MockDepthImageProvider::Mode::Mode3D);
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    reader.stop();
+/// a mock which answers like a lidar which has nothing to say, after the scripted answers
+void answerWithBadFramesAfterwards(MockDepthImageProvider& lidar)
+{
+    ON_CALL(lidar, read3d()).WillByDefault(Return(StatusOr<DecodedFrame3D>{Status::BAD}));
+    ON_CALL(lidar, read2d()).WillByDefault(Return(StatusOr<DecodedFrame2D>{Status::BAD}));
 }
 
-// Test: Ensures DepthImageReader starts correctly in 2D mode
-TEST_F(DepthImageReaderTest, StartsAndCalls2DFrameParsing)
-{
-    EXPECT_CALL(mockLidar, readAndParse2dFrame())
-    .Times(testing::AtLeast(1));
+} // namespace
 
-    reader.start(MockDepthImageProvider::Mode::Mode2D);
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+TEST(DepthImageReaderTest, AReaderWithoutSinksRuns)
+{
+    MockDepthImageProvider lidar;
+    answerWithBadFramesAfterwards(lidar);
+    EXPECT_CALL(lidar, read3d()).Times(AtLeast(1));
+    Reader reader{lidar, {}};
+
+    reader.start(Mode::Mode3D);
+    std::this_thread::sleep_for(10ms);
     reader.stop();
+
+    EXPECT_FALSE(reader.failedToRead());
 }
 
-// Test: Ensures calling stop() multiple times does not cause issues
-TEST_F(DepthImageReaderTest, StopIsIdempotent)
+TEST(DepthImageReaderTest, ANullSinkIsRejected)
 {
-    EXPECT_CALL(mockLidar, readAndParse3dFrame()).Times(3);
-    reader.start(MockDepthImageProvider::Mode::Mode3D);
-    std::this_thread::sleep_for(std::chrono::milliseconds(6));
-    reader.stop();
-    EXPECT_NO_THROW(reader.stop());  // Calling stop again should not cause issues
+    MockDepthImageProvider lidar;
+    RecordingSink<Sink3D> sink3d;
+    RecordingSink<Sink2D> sink2d;
+
+    EXPECT_THROW((Reader{lidar, {.sinks3d = {&sink3d, nullptr}}}), std::invalid_argument);
+    EXPECT_THROW((Reader{lidar, {.sinks2d = {nullptr}}}), std::invalid_argument);
+    EXPECT_NO_THROW((Reader{lidar, {.sinks3d = {&sink3d}, .sinks2d = {&sink2d}}}));
 }
 
-// Test: Handles exceptions in thread gracefully
-TEST_F(DepthImageReaderTest, HandlesExceptionsGracefully)
+TEST(DepthImageReaderTest, EverySinkGetsEveryFrameInOrder)
 {
-    EXPECT_CALL(mockLidar, readAndParse3dFrame())
-    .WillOnce(testing::Throw(std::runtime_error("Lidar error!")));
+    MockDepthImageProvider lidar;
+    answerWithBadFramesAfterwards(lidar);
+    RecordingSink<Sink3D> first;
+    RecordingSink<Sink3D> second;
+    EXPECT_CALL(lidar, read3d())
+            .WillOnce(Return(StatusOr<DecodedFrame3D>{decoded3d(1, 100)}))
+            .WillOnce(Return(StatusOr<DecodedFrame3D>{decoded3d(2, 200)}))
+            .WillOnce(Return(StatusOr<DecodedFrame3D>{decoded3d(3, 300)}))
+            .WillRepeatedly(Return(StatusOr<DecodedFrame3D>{Status::BAD}));
+    Reader reader{lidar, {.sinks3d = {&first, &second}}};
 
-    EXPECT_NO_THROW(reader.start(MockDepthImageProvider::Mode::Mode3D));
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    reader.start(Mode::Mode3D);
+    ASSERT_TRUE(first.waitFor(3));
+    ASSERT_TRUE(second.waitFor(3));
     reader.stop();
+
+    for (const auto* sink : {&first, &second})
+    {
+        const auto seen = sink->seen();
+        ASSERT_EQ(seen.size(), 3u);
+        EXPECT_EQ(seen[0].pixel, 1u);
+        EXPECT_EQ(seen[1].pixel, 2u);
+        EXPECT_EQ(seen[2].pixel, 3u);
+    }
 }
+
+TEST(DepthImageReaderTest, FramesWhichWereNotReceivedAreNotGivenToTheSinks)
+{
+    MockDepthImageProvider lidar;
+    RecordingSink<Sink3D> sink;
+    EXPECT_CALL(lidar, read3d())
+            .WillOnce(Return(StatusOr<DecodedFrame3D>{Status::BAD}))
+            .WillOnce(Return(StatusOr<DecodedFrame3D>{decoded3d(7, 5)}))
+            .WillOnce(Return(StatusOr<DecodedFrame3D>{Status::BAD}))
+            .WillRepeatedly(Return(StatusOr<DecodedFrame3D>{Status::BAD}));
+    Reader reader{lidar, {.sinks3d = {&sink}}};
+
+    reader.start(Mode::Mode3D);
+    ASSERT_TRUE(sink.waitFor(1));
+    std::this_thread::sleep_for(20ms);
+    reader.stop();
+
+    ASSERT_EQ(sink.seen().size(), 1u);
+    EXPECT_EQ(sink.seen().front().pixel, 7u);
+}
+
+TEST(DepthImageReaderTest, WithoutATimestampSourceTheTimeOfReceptionIsKept)
+{
+    MockDepthImageProvider lidar;
+    answerWithBadFramesAfterwards(lidar);
+    RecordingSink<Sink3D> sink;
+    EXPECT_CALL(lidar, read3d())
+            .WillOnce(Return(StatusOr<DecodedFrame3D>{decoded3d(1, 4242)}))
+            .WillRepeatedly(Return(StatusOr<DecodedFrame3D>{Status::BAD}));
+    Reader reader{lidar, {.sinks3d = {&sink}}};
+
+    reader.start(Mode::Mode3D);
+    ASSERT_TRUE(sink.waitFor(1));
+    reader.stop();
+
+    EXPECT_EQ(sink.seen().front().timestamp, 4242);
+    EXPECT_EQ(sink.seen().front().frameTimestamp, 4242);
+}
+
+TEST(DepthImageReaderTest, TheTimestampSourceDecidesTheTimestampTheSinksGet)
+{
+    MockDepthImageProvider lidar;
+    RecordingSink<Sink3D> sink;
+    EXPECT_CALL(lidar, read3d())
+            .WillOnce(Return(StatusOr<DecodedFrame3D>{decoded3d(1, 10)}))
+            .WillOnce(Return(StatusOr<DecodedFrame3D>{decoded3d(2, 20)}))
+            .WillRepeatedly(Return(StatusOr<DecodedFrame3D>{Status::BAD}));
+    std::vector<std::int64_t> asked;
+    Reader reader{lidar, {.sinks3d = {&sink}}, [&asked](Timestamp received)
+    {
+        asked.push_back(toNanoseconds(received));
+        return fromNanoseconds(1000 * static_cast<std::int64_t>(asked.size()));
+    }};
+
+    reader.start(Mode::Mode3D);
+    ASSERT_TRUE(sink.waitFor(2));
+    reader.stop();
+
+    EXPECT_EQ(asked, (std::vector<std::int64_t>{10, 20})) << "asked once per frame, with the time of reception";
+    const auto seen = sink.seen();
+    EXPECT_EQ(seen[0].timestamp, 1000);
+    EXPECT_EQ(seen[1].timestamp, 2000);
+    EXPECT_EQ(seen[0].frameTimestamp, 10) << "the frame keeps its own time of reception";
+}
+
+TEST(DepthImageReaderTest, The2dModeReadsTheTwoDimensionalFramesForTheSinksOfThatKind)
+{
+    MockDepthImageProvider lidar;
+    RecordingSink<Sink2D> sink2d;
+    RecordingSink<Sink3D> sink3d;
+    DecodedFrame2D frame;
+    frame.image.fill(9);
+    frame.frame.setTimestamp(fromNanoseconds(3));
+    EXPECT_CALL(lidar, read3d()).Times(0);
+    EXPECT_CALL(lidar, read2d())
+            .WillOnce(Return(StatusOr<DecodedFrame2D>{frame}))
+            .WillRepeatedly(Return(StatusOr<DecodedFrame2D>{Status::BAD}));
+    Reader reader{lidar, {.sinks3d = {&sink3d}, .sinks2d = {&sink2d}}};
+
+    reader.start(Mode::Mode2D);
+    ASSERT_TRUE(sink2d.waitFor(1));
+    reader.stop();
+
+    EXPECT_EQ(sink2d.seen().front().pixel, 9u);
+    EXPECT_TRUE(sink3d.seen().empty());
+}
+
+TEST(DepthImageReaderTest, CallingStopManyTimesIsFine)
+{
+    MockDepthImageProvider lidar;
+    answerWithBadFramesAfterwards(lidar);
+    Reader reader{lidar, {}};
+
+    reader.start(Mode::Mode3D);
+    std::this_thread::sleep_for(6ms);
+    reader.stop();
+
+    EXPECT_NO_THROW(reader.stop());
+}
+
+TEST(DepthImageReaderTest, AnExceptionOfTheLidarEndsTheReadingAndIsReported)
+{
+    MockDepthImageProvider lidar;
+    RecordingSink<Sink3D> sink;
+    EXPECT_CALL(lidar, read3d())
+            .WillOnce(Return(StatusOr<DecodedFrame3D>{decoded3d(1, 1)}))
+            .WillOnce(testing::Throw(std::runtime_error("Lidar error!")));
+    Reader reader{lidar, {.sinks3d = {&sink}}};
+
+    EXPECT_NO_THROW(reader.start(Mode::Mode3D));
+    std::this_thread::sleep_for(20ms);
+    reader.stop();
+
+    EXPECT_TRUE(reader.failedToRead());
+    EXPECT_EQ(sink.seen().size(), 1u) << "the frame before the failure was delivered";
+}
+
 } // namespace lidar_viewer::tests::units

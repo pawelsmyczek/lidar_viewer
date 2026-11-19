@@ -13,18 +13,14 @@ using MapGlFloat3 = std::array<float, 3>;
 namespace lidar_viewer::ui
 {
 
-bool displayPointCloud3D(const dev::cyglidar::CygLidarD1* lidar, const geometry::types::ScreenRanges& screenRanges,
+bool displayPointCloud3D(const dev::cyglidar::LatestImage3D* latestImage, const geometry::types::ScreenRanges& screenRanges,
                          const lidar_viewer::ui::drawing::DrawPointColorFloatArr & drawPoint) noexcept
 {
     using geometry::types::PointCloud3D;
     using geometry::functions::calculateBoundingBoxFromPointCloud;
     using geometry::functions::getDepthImageToPointCloudProcessor;
     using DepthImage3D = dev::cyglidar::DepthImage3D;
-    if(!lidar)
-    {
-        return false;
-    }
-    if(lidar->failedToRead())
+    if(!latestImage)
     {
         return false;
     }
@@ -34,7 +30,7 @@ bool displayPointCloud3D(const dev::cyglidar::CygLidarD1* lidar, const geometry:
 
     auto conversionFunction = getDepthImageToPointCloudProcessor<DepthImage3D>(depthFrameAttributes, screenRanges);
     PointCloud3D<float> pointCloudV;
-    lidar->use3dDepthImageWithArgs(conversionFunction, pointCloudV);
+    latestImage->use([&](const auto& image, dev::io::Timestamp) { conversionFunction(image, pointCloudV); });
 
     for(auto point : pointCloudV)
     {
@@ -48,14 +44,14 @@ bool displayPointCloud3D(const dev::cyglidar::CygLidarD1* lidar, const geometry:
     return true;
 }
 
-bool displayPointCloud2D(const dev::cyglidar::CygLidarD1* lidar, lidar_viewer::ui::drawing::DrawPointColorFloatArr && )
+bool displayPointCloud2D(const dev::cyglidar::LatestImage2D* latestImage, lidar_viewer::ui::drawing::DrawPointColorFloatArr && )
 {
 
-    if(!lidar)
+    if(!latestImage)
     {
         return false;
     }
-    lidar->use2dDepthImage([]([[maybe_unused]]const auto& pointCloud)
+    latestImage->use([]([[maybe_unused]]const auto& pointCloud, dev::io::Timestamp)
        {
            // TODO
        });

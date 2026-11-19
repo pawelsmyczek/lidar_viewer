@@ -1,6 +1,7 @@
 #include "lidar_viewer/dev/io/BinaryFile.h"
 #include "lidar_viewer/dev/cyglidar/CygLidarD1.h"
 #include "lidar_viewer/dev/cyglidar/FrameWriter.h"
+#include "lidar_viewer/dev/cyglidar/sinks/Sinks.h"
 #include "lidar_viewer/dev/cyglidar/DepthImageReader.h"
 #include "lidar_viewer/dev/io/SerialPort.h"
 #include "lidar_viewer/ui/display/DisplayPointCloud.h"
@@ -130,22 +131,23 @@ TEST(SmokeTestLidarViewer, SmokeTestLidarViewer3DMode) {
         CygLidarD1 lidar{input};
 
         std::cout << "Starting to read point clouds\n";
-        DepthImageReader depthImageReader{lidar};
+        LatestImage3D latestImage3d;
+        DepthImageReader<CygLidarD1> depthImageReader{lidar, {.sinks3d = {&latestImage3d}}};
         depthImageReader.start(Mode::Mode3D);
         auto commandsTestingThread = std::async(std::launch::async, executeBasicViewManipulationKeyPresses);
         std::cout << "Opening viewer\n";
         ViewManagerGl window{viewerGlCfg};
         lidar_viewer::geometry::types::ScreenRangeGl glScreenRange{};
         DisplayManagerGl displayManagerGl{window, std::chrono::milliseconds{16}};
-        displayManagerGl.registerDisplayFunction(DisplayManagerBase::ViewType::Flat, displayFlatDepthImage, &lidar
+        displayManagerGl.registerDisplayFunction(DisplayManagerBase::ViewType::Flat, displayFlatDepthImage, &latestImage3d
                 , std::cref(glScreenRange)
                 , drawing::drawPointByteColored<float>);
-        displayManagerGl.registerDisplayFunction(DisplayManagerBase::ViewType::PointCloud, displayPointCloud3D, &lidar
+        displayManagerGl.registerDisplayFunction(DisplayManagerBase::ViewType::PointCloud, displayPointCloud3D, &latestImage3d
                 , std::cref(glScreenRange)
                 , drawing::drawPoint<float>);
         displayManagerGl.registerDisplayFunction(DisplayManagerBase::ViewType::Octree,
                                                  display::displayOctreeFromPointCloud,
-                                                 &lidar, std::cref(glScreenRange), drawing::drawCube<float>, drawing::drawPoint<float>);
+                                                 &latestImage3d, std::cref(glScreenRange), drawing::drawCube<float>, drawing::drawPoint<float>);
         displayManagerGl.registerDisplayFunction(DisplayManagerBase::ViewType::Statistics, display::displayStatistics,
                                                  drawing::drawStdStringFloatPos, getScreenParameters);
         window.start(&argc, argv);
