@@ -7,6 +7,7 @@ namespace lidar_viewer::dev::io {
 /// @param fd a file descriptor
 /// @param baudRate baudrate to be set
 void setCustomBaudrate(const int fd, const unsigned int baudRate);
-}
+
+} // namespace lidar_viewer::dev::io
 
 #endif // LIDAR_VIEWER_CUSTOMBAUDRATESETTER_H

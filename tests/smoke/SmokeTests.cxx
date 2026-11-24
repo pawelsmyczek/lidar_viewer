@@ -133,7 +133,8 @@ TEST(SmokeTestLidarViewer, SmokeTestLidarViewer3DMode) {
         std::cout << "Starting to read point clouds\n";
         LatestImage3D latestImage3d;
         DepthImageReader<CygLidarD1> depthImageReader{lidar, {.sinks3d = {&latestImage3d}}};
-        depthImageReader.start(Mode::Mode3D);
+        depthImageReader.setMode(Mode::Mode3D);
+        depthImageReader.start();
         auto commandsTestingThread = std::async(std::launch::async, executeBasicViewManipulationKeyPresses);
         std::cout << "Opening viewer\n";
         ViewManagerGl window{viewerGlCfg};

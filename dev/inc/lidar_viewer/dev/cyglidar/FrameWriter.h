@@ -4,12 +4,10 @@
 #include "lidar_viewer/dev/cyglidar/sinks/Sinks.h"
 #include "lidar_viewer/dev/io/IoStream.h"
 #include "lidar_viewer/dev/io/TimestampFile.h"
+#include "lidar_viewer/dev/io/Worker.h"
 
 #include <atomic>
 #include <chrono>
-#include <exception>
-#include <future>
-#include <iostream>
 #include <thread>
 
 namespace lidar_viewer::dev::cyglidar
@@ -21,6 +19,7 @@ namespace lidar_viewer::dev::cyglidar
 class FrameWriter
 {
 public:
+    /// @brief ctor
     /// @param queue where the frames come from; this writer is the only consumer of it; must outlive the writer
     /// @param frames stream the raw frames are written to; must outlive the writer
     /// @param timestamps stream of the timestamp file, see TimestampWriter, whose header is written at once; must outlive
@@ -31,33 +30,24 @@ public:
             , timestampWriter{timestamps}
     { }
 
-    ~FrameWriter() noexcept
-    {
-        stop();
-    }
-
     /// start writer thread
     void start()
     {
-        rxFuture = std::async(std::launch::async, [this]() { run(); });
+        worker.start();
     }
 
     /// Asks the thread to finish: it writes the frames which are still queued, and then ends. The producer of the queue
     /// should be stopped before, or the thread may not end soon.
     void stop()
     {
-        stopRequested.store(true);
-        if (rxFuture.valid())
-        {
-            rxFuture.wait();
-        }
+        worker.stop();
     }
 
     /// true when writing failed; the thread ended then, and the frames which were queued after it are lost (see
     /// FrameQueue3D::dropped() for the ones which did not fit)
     [[nodiscard]] bool failed() const noexcept
     {
-        return failedToWrite.load();
+        return worker.failed();
     }
 
     /// how many frames were written
@@ -66,55 +56,49 @@ public:
         return writtenFrames.load();
     }
 
+    FrameWriter() = delete;
     FrameWriter(const FrameWriter&) = delete;
     FrameWriter& operator = (const FrameWriter&) = delete;
     FrameWriter(FrameWriter&&) = delete;
     FrameWriter& operator = (FrameWriter&&) = delete;
 
 private:
-    void run()
+    /// one iteration of the thread: writes a queued frame, or waits a bit when there is none
+    void writeOrWait()
     {
-        using namespace std::chrono_literals;
-        try
+        if (const bool success = tryWriteOne();!success)
         {
-            for ( ; ; )
-            {
-                if (const auto* entry = queue.peek(); entry)
-                {
-                    frames.write(entry->frame.raw(), static_cast<unsigned int>(entry->frame.rawSize()));
-                    timestampWriter.write(entry->timestamp);
-                    queue.release();
-                    writtenFrames.fetch_add(1u);
-                }
-                else if (stopRequested.load())
-                {
-                    return;   // nothing queued and asked to stop: done
-                }
-                else
-                {
-                    std::this_thread::sleep_for(5ms);
-                }
-            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
-        catch (const std::exception& e)
+    }
+
+    /// writes the frames which are still queued, so nothing is lost by stopping
+    void writeRemaining()
+    {
+        while (tryWriteOne())
+        { }
+    }
+
+    /// writes the oldest queued frame; false when the queue was empty
+    bool tryWriteOne()
+    {
+        const auto* entry = queue.peek();
+        if (!entry)
         {
-            failedToWrite.store(true);
-            std::cerr << "Failure in frame writer operation: " << e.what() << '\n';
+            return false;
         }
-        catch (...)
-        {
-            failedToWrite.store(true);
-            std::cerr << "Unknown failure in frame writer operation\n";
-        }
+        frames.write(entry->frame.raw(), static_cast<unsigned int>(entry->frame.rawSize()));
+        timestampWriter.write(entry->timestamp);
+        queue.release();
+        writtenFrames.fetch_add(1u);
+        return true;
     }
 
     FrameQueue3D& queue;
     io::IoStream& frames;
     io::TimestampWriter timestampWriter;
-    std::atomic<bool> stopRequested{false};
-    std::atomic<bool> failedToWrite{false};
     std::atomic<std::size_t> writtenFrames{0u};
-    std::future<void> rxFuture{};
+    io::Worker worker{"FrameWriter", [this] { writeOrWait(); }, [this] { writeRemaining(); }};   // last, see io::Worker
 };
 
 } // namespace lidar_viewer::dev::cyglidar

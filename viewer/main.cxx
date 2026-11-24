@@ -282,7 +282,8 @@ int main(int argc, char** argv)
             timestampSource = std::ref(*replayTimestamps);
         }
         DepthImageReader<CygLidarD1> depthImageReader{lidar, std::move(sinks), std::move(timestampSource)};
-        depthImageReader.start(mode);
+        depthImageReader.setMode(mode);
+        depthImageReader.start();
         if(frameWriter)
         {
             frameWriter->start();

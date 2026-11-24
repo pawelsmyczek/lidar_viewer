@@ -3,14 +3,11 @@
 
 #include "lidar_viewer/dev/cyglidar/DepthImageSink.h"
 #include "lidar_viewer/dev/io/Timestamp.h"
+#include "lidar_viewer/dev/io/Worker.h"
 
 #include <algorithm>
-#include <atomic>
 #include <chrono>
-#include <exception>
 #include <functional>
-#include <future>
-#include <iostream>
 #include <stdexcept>
 #include <thread>
 #include <vector>
@@ -55,65 +52,28 @@ public:
         }
     }
 
-    ~DepthImageReader() noexcept
+    /// sets what is read; call it before start()
+    void setMode(Mode mode)
     {
-        stop();
+        mode_ = mode;
     }
 
     /// start measurement receival thread
-    void start(Mode mode)
+    void start()
     {
-        rxFuture = std::async(std::launch::async, [this, mode]()
-          {
-              try
-              {
-                  for( ; !stopThread.load() ; )
-                  {
-                      switch (mode)
-                      {
-                          case Mode::Mode3D:
-                              dispatch(lidar.read3d(), sinks.sinks3d);
-                              break;
-                          case Mode::Mode2D:
-                              dispatch(lidar.read2d(), sinks.sinks2d);
-                              break;
-                          default:
-                              break;   // TODO: dual mode
-                      }
-                      std::this_thread::sleep_for(std::chrono::milliseconds{2});
-                  }
-              }
-              catch (std::exception const & e)
-              {
-                  failed.store(true);
-                  std::cerr << "Exception in depth image reader operation: \n" << e.what() << '\n';
-              }
-              catch (...)
-              {
-                  failed.store(true);
-                  std::cerr << "Unknown exception in depth image reader operation\n";
-              }
-          });
+        worker.start();
     }
 
     /// stop measurement receival thread
     void stop()
     {
-        if ( stopThread.load() )
-        {
-            return ;
-        }
-        stopThread.store(true);
-        if (rxFuture.valid())
-        {
-            rxFuture.wait();
-        }
+        worker.stop();
     }
 
     /// true when the reading ended with an exception (the stream failed or the recording ended)
     [[nodiscard]] bool failedToRead() const noexcept
     {
-        return failed.load();
+        return worker.failed();
     }
 
     DepthImageReader(const DepthImageReader&) = delete;
@@ -122,6 +82,23 @@ public:
     DepthImageReader& operator = (DepthImageReader&&) = delete;
 
 private:
+    /// one iteration of the thread: reads a frame of the mode and gives it to the sinks
+    void readOnce()
+    {
+        switch (mode_)
+        {
+            case Mode::Mode3D:
+                dispatch(lidar.read3d(), sinks.sinks3d);
+                break;
+            case Mode::Mode2D:
+                dispatch(lidar.read2d(), sinks.sinks2d);
+                break;
+            default:
+                break;   // TODO: dual mode
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds{2});
+    }
+
     static io::Timestamp keepTimeOfReception(const io::Timestamp received)
     {
         return received;
@@ -146,9 +123,8 @@ private:
     DepthImageProvider& lidar;
     const Sinks sinks;
     const TimestampSource timestampSource;
-    std::atomic<bool> stopThread{false};
-    std::atomic<bool> failed{false};
-    std::future<void> rxFuture{};
+    Mode mode_{Mode::Mode3D};
+    io::Worker worker{"DepthImageReader", [this] { readOnce(); }};   // last, see io::Worker
 };
 
 } // namespace lidar_viewer::dev::cyglidar

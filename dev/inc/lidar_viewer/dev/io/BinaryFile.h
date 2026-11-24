@@ -59,6 +59,6 @@ private:
     bool readOnly{false};
 };
 
-} // dev::lidar_viewer
+} // namespace lidar_viewer::dev::io
 
 #endif //LIDAR_VIEWER_BINARYFILE_H

@@ -221,6 +221,22 @@ TEST(FrameWriterTest, StoppingTwiceOrWithoutStartingIsFine)
     EXPECT_NO_THROW(writer.stop());
 }
 
+TEST(FrameWriterTest, TheDestructorWritesTheQueuedFrames)
+{
+    Fixture f;
+    for (uint8_t i = 1; i <= 3; ++i)
+    {
+        f.queue.consume(frameMarked(i), DepthImage3D{}, fromNanoseconds(i));
+    }
+    {
+        FrameWriter writer{f.queue, *f.frames.ioStream, *f.timestamps.ioStream};
+        writer.start();
+    }   // no explicit stop
+
+    EXPECT_EQ(timestampsIn(f.timestamps.bytes()), (std::vector<std::int64_t>{1, 2, 3}));
+    EXPECT_EQ(f.queue.peek(), nullptr);
+}
+
 TEST(FrameWriterTest, ARecordedTimestampFileDrivesTheReplay)
 {
     Fixture f;
@@ -265,7 +281,8 @@ TEST(FrameWriterTest, RecordsTheFramesOfARealDeviceThroughTheReader)
     FrameWriter writer{f.queue, *f.frames.ioStream, *f.timestamps.ioStream};
 
     writer.start();
-    reader.start(CygLidarD1::Mode::Mode3D);
+    reader.setMode(CygLidarD1::Mode::Mode3D);
+    reader.start();
     std::this_thread::sleep_for(300ms);   // plenty for five frames; then the device has no more data and the reader ends
     reader.stop();
     writer.stop();
