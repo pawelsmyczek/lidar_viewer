@@ -61,7 +61,7 @@ SerialPort::SerialPort(const std::string &fileName, const unsigned int baudRate)
 
 SerialPort::~SerialPort() noexcept
 {
-    close();
+    SerialPort::close();
 }
 
 int SerialPort::open(const std::string& fileName) const

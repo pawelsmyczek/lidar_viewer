@@ -66,7 +66,18 @@ CygLidarD1::CygLidarD1(io::IoStream& _ioStream)
 
 CygLidarD1::~CygLidarD1() noexcept
 {
-    stop();
+    try
+    {
+        stop();
+    }
+    catch (std::exception& e)
+    {
+        std::cerr << "Error stopping lidar : " << e.what() << '\n';
+    }
+    catch (...)
+    {
+        std::cerr << "Unknown error stopping CygLidarD1\n";
+    }
 }
 
 static std::ostream& operator << (std::ostream& outStream, const Frame<7>& deviceInfo)
@@ -89,7 +100,10 @@ void CygLidarD1::printDeviceInfo() const
         auto& retPayload = ret.value();
         std::cout << "Device info: " << retPayload << "\n";
     }
-    return ;
+    else
+    {
+        std::cerr << "Error reading device info \n";
+    }
 }
 
 void CygLidarD1::configure(const Config cfg) const
@@ -107,12 +121,12 @@ void CygLidarD1::run(Mode mode) const
     write(Req2( {static_cast<uint8_t>(mode), 0x00u} ), ioStream);
 }
 
-io::StatusOr<DecodedFrame3D> CygLidarD1::read3d()
+io::StatusOr<DecodedFrame3D> CygLidarD1::read3d() const
 {
     return readAndDecode<DecodedFrame3D>(ioStream, decode3d);
 }
 
-io::StatusOr<DecodedFrame2D> CygLidarD1::read2d()
+io::StatusOr<DecodedFrame2D> CygLidarD1::read2d() const
 {
     return readAndDecode<DecodedFrame2D>(ioStream, decode2d);
 }
